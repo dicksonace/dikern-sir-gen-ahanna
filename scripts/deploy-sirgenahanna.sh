@@ -23,16 +23,16 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 with_password() {
-  expect -c '
-    set timeout 300
-    spawn {*}$argv
-    expect {
-      -re "(?i)password:" { send -- "$env(SIR_SSH_PASS)\r"; exp_continue }
-      eof
-    }
-    lassign [wait] pid spawnid os_error value
-    exit $value
-  ' -- "$@"
+  expect -f /dev/stdin -- "$@" <<'EXP'
+set timeout 300
+spawn {*}$argv
+expect {
+  -re "(?i)password:" { send -- $env(SIR_SSH_PASS)\r; exp_continue }
+  eof
+}
+lassign [wait] pid spawnid os_error value
+exit $value
+EXP
 }
 remote() { with_password ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no -p "$PORT" "$HOST" "$1"; }
 upload() { with_password scp -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no -P "$PORT" "$@" "$HOST:$HOME_DIR/"; }
