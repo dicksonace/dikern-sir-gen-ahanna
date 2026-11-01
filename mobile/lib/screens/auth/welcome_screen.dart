@@ -5,10 +5,12 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/subject_picker.dart';
 import '../shared/account_forms.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -61,6 +63,9 @@ class _AuthBodyState extends State<_AuthBody> {
   int resendWait = 0;
   Timer? resendTimer;
   String? notice;
+  List<SubjectGroup> subjectGroups = [];
+  Set<int> selectedSubjects = {};
+  bool loadingSubjects = false;
 
   static const learningRoles = [
     ('student', 'Student'),
@@ -75,6 +80,7 @@ class _AuthBodyState extends State<_AuthBody> {
 
   List<(String, String)> get roles => side == 'law' ? lawRoles : learningRoles;
   String get sideName => side == 'law' ? 'Law advice' : 'Learning';
+  bool get isTeacher => const {'tutor', 'lecturer', 'lawyer', 'counsel'}.contains(role);
 
   @override
   void dispose() {
@@ -88,11 +94,47 @@ class _AuthBodyState extends State<_AuthBody> {
     super.dispose();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.registering) _loadSubjects();
+  }
+
   void _setSide(String next) {
     setState(() {
       side = next;
       role = next == 'law' ? 'client' : 'student';
+      selectedSubjects = {};
     });
+    if (widget.registering) _loadSubjects();
+  }
+
+  Future<void> _loadSubjects() async {
+    setState(() => loadingSubjects = true);
+    try {
+      final api = context.read<ApiClient>();
+      if (side == 'law') {
+        final areas = await api.subjects(division: 'law', force: true);
+        if (!mounted) return;
+        setState(() {
+          subjectGroups = [SubjectGroup('Practice areas', areas)];
+        });
+      } else {
+        final tracks = await api.tracks(division: 'tutor', force: true);
+        if (!mounted) return;
+        setState(() {
+          subjectGroups = tracks
+              .map((track) => SubjectGroup(track.name, track.subjects))
+              .where((group) => group.subjects.isNotEmpty)
+              .toList();
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => subjectGroups = []);
+    } finally {
+      if (mounted) setState(() => loadingSubjects = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -109,6 +151,12 @@ class _AuthBodyState extends State<_AuthBody> {
       );
       return;
     }
+    if (widget.registering && isTeacher && selectedSubjects.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(side == 'law' ? 'Pick the practice areas you work in.' : 'Pick the subjects you teach.')),
+      );
+      return;
+    }
     setState(() => loading = true);
     final auth = context.read<AuthState>();
     try {
@@ -119,6 +167,7 @@ class _AuthBodyState extends State<_AuthBody> {
           password: password.text,
           role: role,
           phone: phone.text.trim(),
+          subjectIds: isTeacher ? selectedSubjects.toList() : null,
         );
         if (!mounted) return;
         if (data['verification_required'] == true) {
@@ -277,7 +326,10 @@ class _AuthBodyState extends State<_AuthBody> {
                         ChoiceChip(
                           label: Text(item.$2),
                           selected: role == item.$1,
-                          onSelected: (_) => setState(() => role = item.$1),
+                          onSelected: (_) => setState(() {
+                            role = item.$1;
+                            selectedSubjects = {};
+                          }),
                         ),
                     ],
                   ),
@@ -304,6 +356,32 @@ class _AuthBodyState extends State<_AuthBody> {
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(labelText: 'Phone (optional)'),
                   ),
+                  if (isTeacher) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      side == 'law' ? 'Practice areas' : 'Subjects you teach',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      side == 'law'
+                          ? 'Pick every area clients should find you in.'
+                          : 'Pick A/L, O/L, or Grade 5 subjects. Students will find you under those lists.',
+                      style: const TextStyle(color: AppColors.muted, height: 1.35),
+                    ),
+                    const SizedBox(height: 12),
+                    if (loadingSubjects)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: LinearProgressIndicator(),
+                      )
+                    else
+                      SubjectPicker(
+                        groups: subjectGroups,
+                        selected: selectedSubjects,
+                        onChanged: (next) => setState(() => selectedSubjects = next),
+                      ),
+                  ],
                 ],
                 const SizedBox(height: 12),
                 TextField(

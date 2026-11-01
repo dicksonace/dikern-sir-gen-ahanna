@@ -240,10 +240,12 @@ class _IdentityCardState extends State<_IdentityCard> {
   Widget build(BuildContext context) {
     final user = context.watch<AuthState>().user;
     final status = user?.identityStatus;
+    final locked = status == 'approved';
     final label = switch (status) {
       'pending' => 'Waiting for an admin to check it.',
-      'approved' => 'Approved.',
+      'approved' => 'Approved. Contact admin to replace it.',
       'rejected' => 'Needs another copy.',
+      'open' => 'Admin asked for a new document.',
       _ => 'Not uploaded yet.',
     };
     return SoftCard(
@@ -252,54 +254,58 @@ class _IdentityCardState extends State<_IdentityCard> {
         children: [
           Text('Identity document', style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text(
-            'Upload a NIC, passport, or driving licence so an admin can verify this account.',
-            style: TextStyle(height: 1.35),
+          Text(
+            status == 'approved'
+                ? 'One approved identity document is enough. If it needs to change, contact admin and they will open this again.'
+                : 'Upload a NIC, passport, or driving licence so an admin can verify this account.',
+            style: const TextStyle(height: 1.35),
           ),
           const SizedBox(height: 8),
           Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDeep)),
-          if (status == 'rejected' && (user?.identityNote?.isNotEmpty ?? false))
+          if ((status == 'rejected' || status == 'open') && (user?.identityNote?.isNotEmpty ?? false))
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(user!.identityNote!, style: const TextStyle(height: 1.35)),
             ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final item in kinds)
-                ChoiceChip(
-                  label: Text(item.$2),
-                  selected: kind == item.$1,
-                  onSelected: sending ? null : (_) => setState(() => kind = item.$1),
-                ),
-            ],
-          ),
-          if (pickedPath != null) ...[
+          if (!locked) ...[
             const SizedBox(height: 12),
-            Text(pickedName ?? 'Selected document', style: const TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            const Text('Check this is the right file, then send it.'),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: sending || status == 'approved' ? null : _choose,
-              child: Text(pickedPath == null ? 'Choose document' : 'Choose a different file'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final item in kinds)
+                  ChoiceChip(
+                    label: Text(item.$2),
+                    selected: kind == item.$1,
+                    onSelected: sending ? null : (_) => setState(() => kind = item.$1),
+                  ),
+              ],
             ),
-          ),
-          if (pickedPath != null) ...[
-            const SizedBox(height: 8),
+            if (pickedPath != null) ...[
+              const SizedBox(height: 12),
+              Text(pickedName ?? 'Selected document', style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text('Check this is the right file, then send it.'),
+            ],
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                onPressed: sending ? null : _send,
-                child: sending
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('Send document'),
+              child: OutlinedButton(
+                onPressed: sending ? null : _choose,
+                child: Text(pickedPath == null ? 'Choose document' : 'Choose a different file'),
               ),
             ),
+            if (pickedPath != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: sending ? null : _send,
+                  child: sending
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Text('Send document'),
+                ),
+              ),
+            ],
           ],
         ],
       ),

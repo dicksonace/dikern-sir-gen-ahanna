@@ -171,6 +171,7 @@ class LearningTrack {
   final String slug;
   final String kind;
   final String? description;
+  final List<Subject> subjects;
 
   const LearningTrack({
     required this.id,
@@ -178,6 +179,7 @@ class LearningTrack {
     required this.slug,
     required this.kind,
     this.description,
+    this.subjects = const [],
   });
 
   bool get isProgramme => kind == 'programme';
@@ -189,6 +191,11 @@ class LearningTrack {
       slug: json['slug'] as String? ?? '',
       kind: json['kind'] as String? ?? 'subjects',
       description: json['description'] as String?,
+      subjects: (json['subjects'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(Subject.fromJson)
+              .toList() ??
+          const [],
     );
   }
 }

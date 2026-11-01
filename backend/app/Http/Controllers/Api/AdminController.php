@@ -152,6 +152,20 @@ class AdminController extends Controller
         return TutorProfile::query()->forAdminDirectory()->get();
     }
 
+    public function updateProfileSubjects(Request $request, int $id)
+    {
+        $profile = TutorProfile::query()->with('user')->findOrFail($id);
+        $ids = $request->validate([
+            'subject_ids' => 'required|array|min:1',
+            'subject_ids.*' => 'integer|exists:subjects,id',
+        ])['subject_ids'];
+
+        $profile->subjects()->sync(app(AuthController::class)->subjectIdsFor($profile->user, $ids));
+        ReadCache::bump('tutors');
+
+        return $profile->fresh()->load(['user:id,name,email,phone,role,division', 'subjects:id,name,slug']);
+    }
+
     public function accounts()
     {
         return User::query()

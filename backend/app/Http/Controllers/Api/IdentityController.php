@@ -27,11 +27,17 @@ class IdentityController extends Controller
         ]);
 
         $user = $request->user();
+        if (IdentityDocument::where('user_id', $user->id)->where('status', 'approved')->exists()) {
+            throw ValidationException::withMessages([
+                'document' => ['This account already has an approved identity document. Contact admin if it needs to change.'],
+            ]);
+        }
+
         $file = $request->file('document');
         $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $file->getClientOriginalName()) ?: 'identity';
         $path = $file->storeAs('kyc/'.$user->id, now()->format('YmdHis').'-'.$safeName, 'local');
 
-        IdentityDocument::where('user_id', $user->id)->where('status', 'pending')->update([
+        IdentityDocument::where('user_id', $user->id)->whereIn('status', ['pending', 'open'])->update([
             'status' => 'replaced',
         ]);
 
@@ -47,6 +53,32 @@ class IdentityController extends Controller
         AccountMailer::queueKycForAdmins($user);
 
         return response()->json($document, 201);
+    }
+
+    public function requestNew(Request $request)
+    {
+        $data = $request->validate([
+            'user_id' => 'required|exists:users,id',
+            'note' => 'nullable|string|max:500',
+        ]);
+
+        $updated = IdentityDocument::query()
+            ->where('user_id', $data['user_id'])
+            ->where('status', 'approved')
+            ->update([
+                'status' => 'open',
+                'note' => $data['note'] ?: 'Admin asked for a new identity document.',
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            throw ValidationException::withMessages([
+                'user_id' => ['There is no approved identity document to replace.'],
+            ]);
+        }
+
+        return response()->json(['status' => 'open']);
     }
 
     public function pending()
@@ -98,6 +130,14 @@ class IdentityController extends Controller
             throw ValidationException::withMessages([
                 'status' => ['This document has already been reviewed.'],
             ]);
+        }
+
+        if ($status === 'approved') {
+            IdentityDocument::query()
+                ->where('user_id', $document->user_id)
+                ->where('id', '!=', $document->id)
+                ->where('status', 'approved')
+                ->update(['status' => 'replaced']);
         }
 
         $document->update([

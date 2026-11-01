@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_state.dart';
 import '../../widgets/common.dart';
+import '../../widgets/subject_picker.dart';
 
 class EditDetailsScreen extends StatefulWidget {
   const EditDetailsScreen({super.key});
@@ -18,6 +20,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   late final TextEditingController qualifications;
   late final TextEditingController experience;
   bool saving = false;
+  List<SubjectGroup> subjectGroups = [];
+  Set<int> selectedSubjects = {};
 
   @override
   void initState() {
@@ -29,6 +33,30 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     bio = TextEditingController(text: profile?.bio ?? '');
     qualifications = TextEditingController(text: profile?.qualifications ?? '');
     experience = TextEditingController(text: profile?.experience ?? '');
+    selectedSubjects = {for (final subject in profile?.subjects ?? const <Subject>[]) subject.id};
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSubjects());
+  }
+
+  Future<void> _loadSubjects() async {
+    final user = context.read<AuthState>().user;
+    if (user?.tutorProfile == null) return;
+    final api = context.read<ApiClient>();
+    try {
+      if (user?.isLaw == true) {
+        final areas = await api.subjects(division: 'law');
+        if (!mounted) return;
+        setState(() => subjectGroups = [SubjectGroup('Practice areas', areas)]);
+      } else {
+        final tracks = await api.tracks(division: 'tutor');
+        if (!mounted) return;
+        setState(() {
+          subjectGroups = tracks
+              .map((track) => SubjectGroup(track.name, track.subjects))
+              .where((group) => group.subjects.isNotEmpty)
+              .toList();
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -42,6 +70,13 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   }
 
   Future<void> _save() async {
+    final user = context.read<AuthState>().user;
+    if (user?.tutorProfile != null && selectedSubjects.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(user?.isLaw == true ? 'Keep at least one practice area.' : 'Keep at least one subject.')),
+      );
+      return;
+    }
     setState(() => saving = true);
     try {
       final user = context.read<AuthState>().user;
@@ -51,6 +86,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
             bio: user?.tutorProfile == null ? null : bio.text.trim(),
             qualifications: user?.tutorProfile == null ? null : qualifications.text.trim(),
             experience: user?.tutorProfile == null ? null : experience.text.trim(),
+            subjectIds: user?.tutorProfile == null ? null : selectedSubjects.toList(),
           );
       if (!mounted) return;
       context.read<AuthState>().applyUser(updated);
@@ -93,6 +129,19 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
                   TextField(controller: qualifications, decoration: const InputDecoration(labelText: 'Qualifications')),
                   const SizedBox(height: 12),
                   TextField(controller: experience, decoration: const InputDecoration(labelText: 'Experience')),
+                  if (subjectGroups.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      context.watch<AuthState>().user?.isLaw == true ? 'Practice areas' : 'Subjects you teach',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    SubjectPicker(
+                      groups: subjectGroups,
+                      selected: selectedSubjects,
+                      onChanged: (next) => setState(() => selectedSubjects = next),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 SizedBox(

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Subject;
 use App\Models\User;
 use App\Support\AccountMailer;
 use App\Support\ReadCache;
@@ -44,10 +45,16 @@ class AuthController extends Controller
         ]);
 
         if (in_array($user->role, User::PROVIDER_ROLES, true)) {
-            $user->tutorProfile()->create([
+            $ids = $request->validate([
+                'subject_ids' => 'required|array|min:1',
+                'subject_ids.*' => 'integer|exists:subjects,id',
+            ])['subject_ids'];
+
+            $profile = $user->tutorProfile()->create([
                 'status' => 'pending',
                 'bio' => 'New profile awaiting approval',
             ]);
+            $profile->subjects()->sync($this->subjectIdsFor($user, $ids));
         }
 
         $code = AccountMailer::queueVerification($user);
@@ -191,6 +198,8 @@ class AuthController extends Controller
             'bio' => 'nullable|string|max:1000',
             'qualifications' => 'nullable|string|max:255',
             'experience' => 'nullable|string|max:255',
+            'subject_ids' => 'sometimes|array|min:1',
+            'subject_ids.*' => 'integer|exists:subjects,id',
         ]);
 
         $user = $request->user();
@@ -205,11 +214,17 @@ class AuthController extends Controller
                 'qualifications' => $data['qualifications'] ?? null,
                 'experience' => $data['experience'] ?? null,
             ]);
+            if (array_key_exists('subject_ids', $data)) {
+                $user->tutorProfile->subjects()->sync($this->subjectIdsFor($user, $data['subject_ids']));
+            }
         }
 
         ReadCache::bump('tutors');
 
-        return response()->json($user->fresh()->load('tutorProfile.subjects'));
+        return response()->json($user->fresh()->load([
+            'tutorProfile.subjects',
+            'identityDocument' => fn ($query) => $query->forAccount(),
+        ]));
     }
 
     public function changePassword(Request $request)
@@ -391,6 +406,26 @@ class AuthController extends Controller
             'approved' => null,
             default => "This {$role} profile is waiting for an admin to approve it.",
         };
+    }
+
+    public function subjectIdsFor(User $user, array $ids): array
+    {
+        $division = $user->division === 'law' ? 'law' : 'tutor';
+        $valid = Subject::query()
+            ->where('division', $division)
+            ->whereIn('id', $ids)
+            ->pluck('id')
+            ->all();
+
+        if ($valid === [] || count($valid) !== count(array_unique(array_map('intval', $ids)))) {
+            throw ValidationException::withMessages([
+                'subject_ids' => [$division === 'law'
+                    ? 'Pick at least one practice area from the list.'
+                    : 'Pick at least one subject from the list.'],
+            ]);
+        }
+
+        return $valid;
     }
 
     public function logout(Request $request)

@@ -159,6 +159,7 @@ class ApiClient extends ChangeNotifier {
     String? bio,
     String? qualifications,
     String? experience,
+    List<int>? subjectIds,
   }) async {
     final res = await _http.put(
       _uri('/profile'),
@@ -169,6 +170,7 @@ class ApiClient extends ChangeNotifier {
         'bio': bio,
         'qualifications': qualifications,
         'experience': experience,
+        if (subjectIds != null) 'subject_ids': subjectIds,
       }),
     );
     forget('me');
@@ -197,6 +199,7 @@ class ApiClient extends ChangeNotifier {
     required String password,
     required String role,
     String? phone,
+    List<int>? subjectIds,
   }) async {
     final res = await _http.post(
       _uri('/register'),
@@ -208,6 +211,7 @@ class ApiClient extends ChangeNotifier {
         'password_confirmation': password,
         'role': role,
         if (phone != null && phone.isNotEmpty) 'phone': phone,
+        if (subjectIds != null && subjectIds.isNotEmpty) 'subject_ids': subjectIds,
       }),
     );
     final data = await _handle(res) as Map<String, dynamic>;

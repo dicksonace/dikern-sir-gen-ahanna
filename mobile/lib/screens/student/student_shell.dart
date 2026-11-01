@@ -613,9 +613,10 @@ class _TutorsTabState extends State<_TutorsTab> {
       return api.tutors(division: 'law', subject: area?.slug, force: force);
     }
     final all = await api.tutors(division: division, force: force);
-    if (track == null || track.isProgramme) return all;
+    if (track == null) return all;
     final subjects = await api.subjects(division: 'tutor', track: track.slug, force: force);
     final slugs = subjects.map((subject) => subject.slug).toSet();
+    if (slugs.isEmpty) return const [];
     return all.where((tutor) => tutor.subjects.any((subject) => slugs.contains(subject.slug))).toList();
   }
 

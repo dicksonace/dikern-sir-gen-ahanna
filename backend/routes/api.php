@@ -55,6 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware(['admin', 'admin.page'])->prefix('admin')->group(function () {
         Route::get('/overview', [AdminController::class, 'overview']);
         Route::get('/profiles', [AdminController::class, 'profiles']);
+        Route::put('/profiles/{id}/subjects', [AdminController::class, 'updateProfileSubjects']);
         Route::get('/accounts', [AdminController::class, 'accounts']);
         Route::get('/questions', [PlatformController::class, 'adminQuestions']);
         Route::post('/questions/{id}/close', [PlatformController::class, 'adminCloseQuestion']);
@@ -70,6 +71,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/kyc/{id}/file', [IdentityController::class, 'file']);
         Route::post('/kyc/{id}/approve', [IdentityController::class, 'approve']);
         Route::post('/kyc/{id}/reject', [IdentityController::class, 'reject']);
+        Route::post('/kyc/request-new', [IdentityController::class, 'requestNew']);
         Route::get('/pending-tutors', [PlatformController::class, 'pendingTutors']);
         Route::post('/tutors/{id}/approve', [PlatformController::class, 'approveTutor']);
         Route::get('/pending-payments', [PlatformController::class, 'pendingPayments']);

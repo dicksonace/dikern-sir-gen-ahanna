@@ -40,6 +40,7 @@ class AuthState extends ChangeNotifier {
     required String password,
     required String role,
     String? phone,
+    List<int>? subjectIds,
   }) async {
     error = null;
     notifyListeners();
@@ -50,6 +51,7 @@ class AuthState extends ChangeNotifier {
         password: password,
         role: role,
         phone: phone,
+        subjectIds: subjectIds,
       );
       if (data['token'] is String && data['user'] is Map<String, dynamic>) {
         user = AppUser.fromJson(data['user'] as Map<String, dynamic>);
