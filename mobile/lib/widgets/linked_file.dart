@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
+import 'voice_note.dart';
 
 class LinkedFile extends StatelessWidget {
   final String? url;
@@ -15,7 +16,7 @@ class LinkedFile extends StatelessWidget {
   const LinkedFile({super.key, this.url, this.localPath, this.kind, this.name});
 
   String get _caption {
-    final title = name ?? (_kind == 'video' ? 'Video' : _kind == 'image' ? 'Photo' : 'File');
+    final title = name ?? (_kind == 'video' ? 'Video' : _kind == 'audio' ? 'Voice note' : _kind == 'image' ? 'Photo' : 'File');
     final size = _fileSize;
     if (size == null) return title;
     return '$title · $size';
@@ -38,6 +39,9 @@ class LinkedFile extends StatelessWidget {
     if (kind != null && kind!.isNotEmpty) return kind!;
     final value = (localPath ?? name ?? url ?? '').toLowerCase();
     if (value.endsWith('.mp4') || value.endsWith('.mov')) return 'video';
+    if (value.endsWith('.m4a') || value.endsWith('.aac') || value.endsWith('.mp3') || value.endsWith('.wav') || value.endsWith('.ogg') || value.endsWith('.amr') || value.endsWith('.3gp')) {
+      return 'audio';
+    }
     if (value.endsWith('.jpg') || value.endsWith('.jpeg') || value.endsWith('.png') || value.endsWith('.webp')) {
       return 'image';
     }
@@ -86,6 +90,19 @@ class LinkedFile extends StatelessWidget {
             errorBuilder: (_, _, _) => const _FileTile(icon: Icons.broken_image_outlined, label: 'Photo could not load'),
           ),
         ),
+      );
+    }
+
+    if (_kind == 'audio') {
+      final token = context.read<ApiClient>().token;
+      return VoicePlayer(
+        path: localPath,
+        url: url,
+        headers: {
+          if (token != null) 'Authorization': 'Bearer $token',
+          'Accept': 'audio/*,*/*',
+        },
+        label: _caption,
       );
     }
 

@@ -11,6 +11,7 @@ import '../../state/auth_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/linked_file.dart';
+import '../../widgets/voice_note.dart';
 import '../../widgets/hold_builder.dart';
 import '../../widgets/tab_focus.dart';
 import '../shared/account_profile.dart';
@@ -410,7 +411,11 @@ class _StudentHomeState extends State<_StudentHome> {
                         ),
                         const SizedBox(height: 12),
                         if (upcoming.isEmpty)
-                          EmptyHint(law ? 'No consultations booked yet.' : 'No upcoming lessons yet.')
+                          EmptyHint(
+                            law
+                                ? 'No consultation is booked yet. After payment is verified, your adviser sets the time here.'
+                                : 'No live class is booked yet. After payment is verified, your teacher sets the day and time here.',
+                          )
                         else
                           ...upcoming.take(2).map((lesson) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
@@ -448,9 +453,8 @@ class _StudentHomeState extends State<_StudentHome> {
                                         children: [
                                           Expanded(
                                             child: ElevatedButton.icon(
-                                              onPressed: () async {
-                                                await context.read<ApiClient>().startLesson(lesson.id);
-                                                if (context.mounted) context.push('/live-lesson');
+                                              onPressed: () {
+                                                context.push('/live-lesson', extra: lesson);
                                               },
                                               icon: const Icon(Icons.videocam_rounded),
                                               label: Text(law ? 'Join consultation' : 'Join class'),
@@ -824,6 +828,7 @@ class _QuestionsTabState extends State<_QuestionsTab> {
   String queue = 'active';
   String? attachmentPath;
   String? attachmentName;
+  VoiceNoteDraft? voice;
 
   @override
   void didChangeDependencies() {
@@ -886,25 +891,27 @@ class _QuestionsTabState extends State<_QuestionsTab> {
     setState(() {
       attachmentPath = file!.path;
       attachmentName = file.name;
+      voice = null;
     });
   }
 
   Future<void> _submit() async {
     if (selectedTutor == null) return;
-    if (controller.text.trim().isEmpty && attachmentPath == null) return;
+    if (controller.text.trim().isEmpty && attachmentPath == null && voice == null) return;
     setState(() => submitting = true);
     try {
       await context.read<ApiClient>().askQuestion(
             tutorId: selectedTutor!.userId,
             subjectId: selectedSubject?.id,
             body: controller.text.trim(),
-            filePath: attachmentPath,
-            filename: attachmentName,
+            filePath: voice?.path ?? attachmentPath,
+            filename: voice?.name ?? attachmentName,
           );
       controller.clear();
       setState(() {
         attachmentPath = null;
         attachmentName = null;
+        voice = null;
       });
       await _load(force: true);
       if (mounted) {
@@ -988,6 +995,18 @@ class _QuestionsTabState extends State<_QuestionsTab> {
                         controller: controller,
                         maxLines: 4,
                         decoration: const InputDecoration(labelText: 'Your question', alignLabelWithHint: true),
+                      ),
+                      const SizedBox(height: 12),
+                      VoiceNoteBar(
+                        value: voice,
+                        enabled: !submitting,
+                        onChanged: (next) => setState(() {
+                          voice = next;
+                          if (next != null) {
+                            attachmentPath = null;
+                            attachmentName = null;
+                          }
+                        }),
                       ),
                       const SizedBox(height: 12),
                       Row(

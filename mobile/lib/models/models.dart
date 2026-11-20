@@ -234,6 +234,8 @@ class LessonModel {
   final int durationMinutes;
   final int trackedMinutes;
   final String? meetingRoom;
+  final String? joinUrl;
+  final bool canScreenShare;
   final AppUser? student;
   final AppUser? tutor;
 
@@ -245,6 +247,8 @@ class LessonModel {
     this.durationMinutes = 120,
     this.trackedMinutes = 0,
     this.meetingRoom,
+    this.joinUrl,
+    this.canScreenShare = true,
     this.student,
     this.tutor,
   });
@@ -258,6 +262,8 @@ class LessonModel {
       durationMinutes: _intOrNull(json['duration_minutes']) ?? 120,
       trackedMinutes: _intOrNull(json['tracked_minutes']) ?? 0,
       meetingRoom: json['meeting_room'] as String?,
+      joinUrl: json['join_url'] as String?,
+      canScreenShare: json['can_screen_share'] == true || json['can_screen_share'] == 1 || json['can_screen_share'] == '1',
       student: json['student'] is Map<String, dynamic>
           ? AppUser.fromJson(json['student'] as Map<String, dynamic>)
           : null,

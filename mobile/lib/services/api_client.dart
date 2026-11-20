@@ -393,10 +393,67 @@ class ApiClient extends ChangeNotifier {
     }, force: force);
   }
 
+  Future<List<Map<String, dynamic>>> lessonStudents() async {
+    final res = await _http.get(_uri('/lesson-students'), headers: _headers);
+    final list = await _handle(res) as List;
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<LessonModel> scheduleLesson({
+    required int studentId,
+    required DateTime scheduledAt,
+    required int durationMinutes,
+    String? title,
+  }) async {
+    final res = await _http.post(
+      _uri('/lessons'),
+      headers: _headers,
+      body: jsonEncode({
+        'student_id': studentId,
+        'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+        'duration_minutes': durationMinutes,
+        if (title != null && title.isNotEmpty) 'title': title,
+      }),
+    );
+    forget('lessons');
+    return LessonModel.fromJson(await _handle(res) as Map<String, dynamic>);
+  }
+
+  Future<LessonModel> updateLesson(
+    int id, {
+    required DateTime scheduledAt,
+    required int durationMinutes,
+    String? title,
+  }) async {
+    final res = await _http.put(
+      _uri('/lessons/$id'),
+      headers: _headers,
+      body: jsonEncode({
+        'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+        'duration_minutes': durationMinutes,
+        if (title != null && title.isNotEmpty) 'title': title,
+      }),
+    );
+    forget('lessons');
+    return LessonModel.fromJson(await _handle(res) as Map<String, dynamic>);
+  }
+
   Future<Map<String, dynamic>> startLesson(int id) async {
     final res = await _http.post(_uri('/lessons/$id/start'), headers: _headers);
     forget('lessons');
     return await _handle(res) as Map<String, dynamic>;
+  }
+
+  Future<void> endLesson(int id) async {
+    final res = await _http.post(_uri('/lessons/$id/end'), headers: _headers);
+    await _handle(res);
+    forget('lessons');
+  }
+
+  Future<void> cancelLesson(int id) async {
+    final res = await _http.post(_uri('/lessons/$id/cancel'), headers: _headers);
+    await _handle(res);
+    forget('lessons');
   }
 
   Future<List<QuestionModel>> questions({bool force = false}) {

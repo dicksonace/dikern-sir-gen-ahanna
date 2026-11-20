@@ -2,7 +2,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_state.dart';
@@ -360,12 +362,76 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 }
 
-class LiveLessonScreen extends StatelessWidget {
-  const LiveLessonScreen({super.key});
+class LiveLessonScreen extends StatefulWidget {
+  final LessonModel? lesson;
+
+  const LiveLessonScreen({super.key, this.lesson});
+
+  @override
+  State<LiveLessonScreen> createState() => _LiveLessonScreenState();
+}
+
+class _LiveLessonScreenState extends State<LiveLessonScreen> {
+  late LessonModel? lesson = widget.lesson;
+  bool joining = false;
+  String? joinUrl;
+  bool canShare = true;
+
+  @override
+  void initState() {
+    super.initState();
+    joinUrl = lesson?.joinUrl;
+    canShare = lesson?.canScreenShare ?? true;
+  }
+
+  Future<void> _join() async {
+    final current = lesson;
+    if (current == null) return;
+    setState(() => joining = true);
+    try {
+      final payload = await context.read<ApiClient>().startLesson(current.id);
+      final next = payload['lesson'] is Map<String, dynamic>
+          ? LessonModel.fromJson(payload['lesson'] as Map<String, dynamic>)
+          : current;
+      final url = (payload['join_url'] as String?) ?? next.joinUrl;
+      if (url == null || url.isEmpty) {
+        throw Exception('The live room could not open.');
+      }
+      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened) {
+        throw Exception('Install a browser to join the live room.');
+      }
+      if (!mounted) return;
+      setState(() {
+        lesson = next;
+        joinUrl = url;
+        canShare = payload['can_screen_share'] == true || next.canScreenShare;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => joining = false);
+    }
+  }
+
+  Future<void> _end() async {
+    final current = lesson;
+    final isTutor = context.read<AuthState>().user?.id == current?.tutor?.id
+        || (current?.tutor == null && const {'tutor', 'lecturer', 'lawyer', 'counsel'}.contains(context.read<AuthState>().user?.role));
+    if (current != null && isTutor) {
+      try {
+        await context.read<ApiClient>().endLesson(current.id);
+      } catch (_) {}
+    }
+    if (mounted) context.pop();
+  }
 
   @override
   Widget build(BuildContext context) {
     final law = context.watch<AuthState>().user?.isLaw ?? false;
+    final current = lesson;
     return Scaffold(
       backgroundColor: const Color(0xFF0B1F22),
       appBar: AppBar(
@@ -380,47 +446,39 @@ class LiveLessonScreen extends StatelessWidget {
             Expanded(
               child: Container(
                 width: double.infinity,
+                padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(20),
                   gradient: const LinearGradient(colors: [Color(0xFF124E52), Color(0xFF1B4965)]),
                 ),
-                child: Stack(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.videocam_rounded, color: Colors.white70, size: 54),
-                          const SizedBox(height: 10),
-                          Text(law ? 'Adviser' : 'Tutor camera', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 4),
-                          Text(
-                            law ? 'Consultation marked live via API' : 'Lesson marked live via API · WebRTC later',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
-                          ),
-                        ],
-                      ),
+                    const Icon(Icons.videocam_rounded, color: Colors.white70, size: 54),
+                    const SizedBox(height: 12),
+                    Text(
+                      current?.title ?? (law ? 'Consultation' : 'Live class'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20),
                     ),
-                    Positioned(
-                      right: 14,
-                      bottom: 14,
-                      child: Container(
-                        width: 110,
-                        height: 150,
-                        decoration: BoxDecoration(
-                          color: Colors.black45,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.person, color: Colors.white70),
-                            SizedBox(height: 6),
-                            Text('You', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                          ],
-                        ),
-                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      [
+                        if (current?.student?.name != null) current!.student!.name,
+                        if (current?.tutor?.name != null) current!.tutor!.name,
+                        if (current?.scheduledAt != null) DateFormat('EEE d MMM · HH:mm').format(current!.scheduledAt!.toLocal()),
+                        if (current != null) '${current.durationMinutes} min',
+                      ].join(' · '),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, height: 1.4),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      canShare
+                          ? 'Video and screen share are in the same room. Join, then tap Share in the call to show your board or notes.'
+                          : 'This package is video only. Join the room for the live class. Screen share is off on this package.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, height: 1.4),
                     ),
                   ],
                 ),
@@ -431,10 +489,20 @@ class LiveLessonScreen extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _ctl(Icons.mic, 'Mute'),
-                  _ctl(Icons.videocam, 'Video'),
-                  _ctl(Icons.screen_share, 'Share'),
-                  _ctl(Icons.call_end, 'End', danger: true, onTap: () => context.pop()),
+                  _ctl(Icons.videocam, joining ? 'Opening…' : 'Join', onTap: joining ? null : _join),
+                  _ctl(
+                    Icons.screen_share,
+                    'Share',
+                    onTap: !canShare || joining
+                        ? null
+                        : () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Join the class, then tap Share inside the live room.')),
+                            );
+                            _join();
+                          },
+                  ),
+                  _ctl(Icons.call_end, 'End', danger: true, onTap: _end),
                 ],
               ),
             ),

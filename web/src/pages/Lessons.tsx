@@ -14,7 +14,7 @@ export function LessonsPage() {
   const table = useTable(filtered, matchLesson)
 
   return (
-    <PageFrame eyebrow="Diary" title="Lessons" note="Booked lessons and consultations." error={error}>
+    <PageFrame eyebrow="Diary" title="Lessons" note="Teachers set the day and time in the app after a package is paid. Join opens a live video room; screen share is inside that same call." error={error}>
       <div className="mb-6 grid gap-3 sm:grid-cols-4">
         <StatCard label="All" value={lessons.length} />
         <StatCard label="Scheduled" value={lessons.filter((row) => row.status === 'scheduled').length} />

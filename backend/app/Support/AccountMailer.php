@@ -160,6 +160,20 @@ class AccountMailer
             [
                 'The payment for '.$packageName.' is verified.',
                 'The package is active on your account.',
+                'Your teacher will set the live class time in the app. You will see it on Home when it is booked.',
+            ],
+        );
+    }
+
+    public static function queueTutorCanSchedule(User $user, string $studentName): void
+    {
+        self::send(
+            $user,
+            'A student is ready for a live class',
+            'Hello '.$user->name.',',
+            [
+                $studentName.' now has an active package with you.',
+                'Open the app and schedule the live class or consultation. Pick the day and time yourself so it is not locked to a default Saturday slot.',
             ],
         );
     }

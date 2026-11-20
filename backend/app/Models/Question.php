@@ -56,6 +56,9 @@ class Question extends Model
         if (str_ends_with($path, '.mp4') || str_ends_with($path, '.mov')) {
             return 'video';
         }
+        if (preg_match('/\.(aac|m4a|mp3|wav|ogg|amr|3gp)$/', $path)) {
+            return 'audio';
+        }
         if (preg_match('/\.(jpg|jpeg|png|webp)$/', $path)) {
             return 'image';
         }

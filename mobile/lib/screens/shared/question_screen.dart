@@ -9,6 +9,7 @@ import '../../state/auth_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/linked_file.dart';
+import '../../widgets/voice_note.dart';
 
 String questionStatusLabel(String status) {
   switch (status) {
@@ -145,6 +146,8 @@ class QuestionTile extends StatelessWidget {
         return 'Sent a photo';
       case 'video':
         return 'Sent a video';
+      case 'audio':
+        return 'Sent a voice note';
       default:
         return reply.attachmentUrl != null ? 'Sent a file' : 'Replied';
     }
@@ -231,7 +234,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
   Future<void> _reply(String type) async {
     String? filePath;
     String? filename;
-    if (type != 'text') {
+    if (type != 'text' && type != 'audio') {
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: switch (type) {
@@ -250,40 +253,55 @@ class _QuestionScreenState extends State<QuestionScreen> {
     final controller = TextEditingController(
       text: type == 'text' ? (law ? 'Here is guidance on your question.' : 'Here is a quick explanation from your tutor.') : '',
     );
+    VoiceNoteDraft? voice;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(type == 'text' ? 'Reply' : 'Send $type'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (filePath != null) ...[
-              LinkedFile(localPath: filePath, name: filename),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: controller,
-              maxLines: 4,
-              decoration: InputDecoration(hintText: type == 'text' ? 'Your reply' : 'Optional note'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text(type == 'audio' ? 'Text + voice note' : (type == 'text' ? 'Reply' : 'Send $type')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (filePath != null) ...[
+                  LinkedFile(localPath: filePath, name: filename),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: controller,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    hintText: type == 'audio' || type == 'text' ? 'Write the answer, then add a voice note if you want' : 'Optional note',
+                  ),
+                ),
+                if (type == 'audio' || type == 'text') ...[
+                  const SizedBox(height: 12),
+                  VoiceNoteBar(
+                    value: voice,
+                    onChanged: (next) => setDialog(() => voice = next),
+                  ),
+                ],
+              ],
             ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send')),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send')),
-        ],
       ),
     );
     if (ok != true || !mounted) return;
     setState(() => busy = true);
     try {
+      final note = voice;
       await context.read<ApiClient>().replyQuestion(
             widget.id,
-            type: type == 'doc' ? 'document' : type,
+            type: note != null ? 'audio' : (type == 'doc' ? 'document' : type),
             content: controller.text,
-            filePath: filePath,
-            filename: filename,
+            filePath: note?.path ?? filePath,
+            filename: note?.name ?? filename,
           );
       changed = true;
       await _load();
@@ -398,6 +416,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
                         runSpacing: 8,
                         children: [
                           OutlinedButton(onPressed: busy ? null : () => _reply('text'), child: const Text('Text')),
+                          OutlinedButton(onPressed: busy ? null : () => _reply('audio'), child: const Text('Voice')),
                           OutlinedButton(onPressed: busy ? null : () => _reply('image'), child: const Text('Photo')),
                           OutlinedButton(onPressed: busy ? null : () => _reply('video'), child: const Text('Video')),
                           OutlinedButton(onPressed: busy ? null : () => _reply('doc'), child: const Text('PDF')),

@@ -20,6 +20,7 @@ use App\Support\AccountMailer;
 use App\Support\ReadCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PlatformController extends Controller
@@ -161,25 +162,185 @@ class PlatformController extends Controller
     {
         $user = $request->user();
         $query = Lesson::query()
-            ->select(['id', 'student_id', 'tutor_id', 'title', 'scheduled_at', 'duration_minutes', 'tracked_minutes', 'status', 'meeting_room'])
-            ->with(['student:id,name,role', 'tutor:id,name,role', 'tutor.tutorProfile:id,user_id', 'tutor.tutorProfile.subjects:subjects.id,subjects.name,subjects.slug']);
+            ->select(['id', 'subscription_id', 'student_id', 'tutor_id', 'title', 'scheduled_at', 'duration_minutes', 'tracked_minutes', 'status', 'meeting_room'])
+            ->with([
+                'student:id,name,role',
+                'tutor:id,name,role',
+                'tutor.tutorProfile:id,user_id',
+                'tutor.tutorProfile.subjects:subjects.id,subjects.name,subjects.slug',
+                'subscription:id,package_id',
+                'subscription.package:id,includes_screen_share,weekly_hours,name',
+            ]);
         $this->limitToPerson($query, $user, 'student_id', 'tutor_id');
 
-        return $query->orderBy('scheduled_at')->get();
+        return $query->orderBy('scheduled_at')->get()->each(fn (Lesson $lesson) => $this->presentLesson($lesson));
+    }
+
+    public function lessonStudents(Request $request)
+    {
+        $user = $request->user();
+        if (! in_array($user->role, User::PROVIDER_ROLES, true)) {
+            abort(403);
+        }
+
+        return Subscription::query()
+            ->with(['student:id,name,email,role', 'package:id,name,weekly_hours,includes_screen_share'])
+            ->where('tutor_id', $user->id)
+            ->where('status', 'active')
+            ->where(function ($query) {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()->toDateString());
+            })
+            ->latest('id')
+            ->get()
+            ->map(fn (Subscription $row) => [
+                'subscription_id' => $row->id,
+                'student' => $row->student,
+                'package' => $row->package,
+            ])
+            ->values();
+    }
+
+    public function storeLesson(Request $request)
+    {
+        $user = $request->user();
+        if (! in_array($user->role, User::PROVIDER_ROLES, true)) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'student_id' => 'required|exists:users,id',
+            'title' => 'nullable|string|max:120',
+            'scheduled_at' => 'required|date',
+            'duration_minutes' => 'required|integer|min:15|max:240',
+        ]);
+
+        $subscription = $this->activePaidLink($data['student_id'], $user->id);
+        if (! $subscription) {
+            throw ValidationException::withMessages([
+                'student_id' => ['You can only schedule with someone who has an active paid package with you.'],
+            ]);
+        }
+
+        $when = \Carbon\Carbon::parse($data['scheduled_at']);
+        if ($when->lt(now()->subMinutes(5))) {
+            throw ValidationException::withMessages([
+                'scheduled_at' => ['Pick a time that is still ahead.'],
+            ]);
+        }
+
+        $law = $user->division === 'law';
+        $lesson = Lesson::create([
+            'subscription_id' => $subscription->id,
+            'student_id' => $subscription->student_id,
+            'tutor_id' => $user->id,
+            'title' => trim((string) ($data['title'] ?? '')) ?: ($law ? 'Consultation' : 'Live class'),
+            'scheduled_at' => $when,
+            'duration_minutes' => $data['duration_minutes'],
+            'status' => 'scheduled',
+            'meeting_room' => $this->freshMeetingRoom(),
+        ]);
+
+        return response()->json($this->presentLesson($lesson->load([
+            'student:id,name,role',
+            'tutor:id,name,role',
+            'subscription.package:id,includes_screen_share,weekly_hours,name',
+        ])), 201);
+    }
+
+    public function updateLesson(Request $request, int $id)
+    {
+        $lesson = $this->findOwnLesson($request, $id);
+        if ($lesson->status !== 'scheduled') {
+            throw ValidationException::withMessages([
+                'status' => ['Only a scheduled class can be moved.'],
+            ]);
+        }
+
+        $data = $request->validate([
+            'title' => 'nullable|string|max:120',
+            'scheduled_at' => 'required|date',
+            'duration_minutes' => 'required|integer|min:15|max:240',
+        ]);
+
+        $when = \Carbon\Carbon::parse($data['scheduled_at']);
+        if ($when->lt(now()->subMinutes(5))) {
+            throw ValidationException::withMessages([
+                'scheduled_at' => ['Pick a time that is still ahead.'],
+            ]);
+        }
+
+        $lesson->update([
+            'title' => trim((string) ($data['title'] ?? '')) ?: $lesson->title,
+            'scheduled_at' => $when,
+            'duration_minutes' => $data['duration_minutes'],
+        ]);
+
+        return $this->presentLesson($lesson->fresh()->load([
+            'student:id,name,role',
+            'tutor:id,name,role',
+            'subscription.package:id,includes_screen_share,weekly_hours,name',
+        ]));
     }
 
     public function startLesson(Request $request, int $id)
     {
-        $lesson = Lesson::findOrFail($id);
+        $lesson = $this->findOwnLesson($request, $id, allowStudent: true);
+        if (in_array($lesson->status, ['completed', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'status' => ['This class is already finished.'],
+            ]);
+        }
+
+        $room = $lesson->meeting_room;
+        if (! is_string($room) || $room === '' || str_starts_with($room, 'room-')) {
+            $room = $this->freshMeetingRoom($lesson->id);
+        }
+
         $lesson->update([
             'status' => 'live',
-            'meeting_room' => $lesson->meeting_room ?: 'room-'.$lesson->id,
+            'meeting_room' => $room,
         ]);
 
+        $fresh = $this->presentLesson($lesson->fresh()->load([
+            'student:id,name,role',
+            'tutor:id,name,role',
+            'subscription.package:id,includes_screen_share,weekly_hours,name',
+        ]));
+
         return response()->json([
-            'lesson' => $lesson,
-            'prototype_note' => 'Live video + screen share will be integrated in production (WebRTC).',
+            'lesson' => $fresh,
+            'join_url' => $fresh->join_url,
+            'can_screen_share' => $fresh->can_screen_share,
         ]);
+    }
+
+    public function endLesson(Request $request, int $id)
+    {
+        $lesson = $this->findOwnLesson($request, $id);
+        $lesson->update(['status' => 'completed']);
+
+        return $this->presentLesson($lesson->fresh()->load([
+            'student:id,name,role',
+            'tutor:id,name,role',
+            'subscription.package:id,includes_screen_share,weekly_hours,name',
+        ]));
+    }
+
+    public function cancelLesson(Request $request, int $id)
+    {
+        $lesson = $this->findOwnLesson($request, $id);
+        if (! in_array($lesson->status, ['scheduled', 'live'], true)) {
+            throw ValidationException::withMessages([
+                'status' => ['This class cannot be cancelled.'],
+            ]);
+        }
+        $lesson->update(['status' => 'cancelled']);
+
+        return $this->presentLesson($lesson->fresh()->load([
+            'student:id,name,role',
+            'tutor:id,name,role',
+            'subscription.package:id,includes_screen_share,weekly_hours,name',
+        ]));
     }
 
     public function questions(Request $request)
@@ -221,13 +382,13 @@ class PlatformController extends Controller
             'tutor_id' => 'required|exists:users,id',
             'subject_id' => 'nullable|exists:subjects,id',
             'body' => 'nullable|string|max:2000',
-            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,mov,pdf|max:102400',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,mov,pdf,aac,m4a,mp3,wav,ogg,amr,3gp|max:102400',
         ]);
 
         $body = trim((string) ($data['body'] ?? ''));
         if ($body === '' && ! $request->hasFile('attachment')) {
             throw ValidationException::withMessages([
-                'body' => ['Write a question or add a photo or video.'],
+                'body' => ['Write the question, add a voice note, or attach a file.'],
             ]);
         }
 
@@ -250,7 +411,7 @@ class PlatformController extends Controller
             'student_id' => $request->user()->id,
             'tutor_id' => $data['tutor_id'],
             'subject_id' => $data['subject_id'] ?? null,
-            'body' => $body !== '' ? $body : 'Attached a file.',
+            'body' => $body !== '' ? $body : ($this->isAudioUpload($request) ? 'Voice note.' : 'Attached a file.'),
             'attachment_path' => $this->storeQuestionFile($request, 'questions/'.$request->user()->id),
             'status' => 'open',
         ]);
@@ -273,14 +434,21 @@ class PlatformController extends Controller
         }
 
         $data = $request->validate([
-            'type' => 'required|in:text,image,document,video',
+            'type' => 'required|in:text,image,document,video,audio',
             'content' => 'nullable|string',
-            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,mov,pdf|max:102400',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,mp4,mov,pdf,aac,m4a,mp3,wav,ogg,amr,3gp|max:102400',
         ]);
+
+        $text = trim((string) ($data['content'] ?? ''));
+        if ($text === '' && ! $request->hasFile('attachment')) {
+            throw ValidationException::withMessages([
+                'content' => ['Write a reply or add a voice note.'],
+            ]);
+        }
 
         if ($data['type'] !== 'text' && ! $request->hasFile('attachment')) {
             throw ValidationException::withMessages([
-                'attachment' => ['Choose the photo, video, or document to send.'],
+                'attachment' => ['Choose the voice note, photo, video, or document to send.'],
             ]);
         }
 
@@ -288,7 +456,7 @@ class PlatformController extends Controller
             'question_id' => $question->id,
             'tutor_id' => $request->user()->id,
             'type' => $data['type'],
-            'content' => $data['content'] ?? null,
+            'content' => $text !== '' ? $text : ($data['type'] === 'audio' ? 'Voice note.' : null),
             'attachment_path' => $this->storeQuestionFile($request, 'replies/'.$question->id),
         ]);
 
@@ -447,17 +615,9 @@ class PlatformController extends Controller
             'status' => 'pending',
         ]);
 
-        // Seed a sample upcoming lesson for the prototype
-        Lesson::create([
-            'subscription_id' => $sub->id,
-            'student_id' => $sub->student_id,
-            'tutor_id' => $sub->tutor_id,
-            'title' => 'Weekly live lesson',
-            'scheduled_at' => now()->next('Saturday')->setTime(10, 0),
-            'duration_minutes' => ($sub->package->weekly_hours ?? 2) * 60,
-            'status' => 'scheduled',
-            'meeting_room' => 'room-'.$sub->id,
-        ]);
+        if ($tutor) {
+            AccountMailer::queueTutorCanSchedule($tutor, $student?->name ?? 'your student');
+        }
 
         return response()->json([
             'payment' => $payment->fresh(),
@@ -625,6 +785,58 @@ class PlatformController extends Controller
         }
 
         $query->whereRaw('1 = 0');
+    }
+
+    protected function presentLesson(Lesson $lesson): Lesson
+    {
+        $share = (bool) ($lesson->subscription?->package?->includes_screen_share ?? true);
+        $room = $lesson->meeting_room;
+        $lesson->setAttribute('can_screen_share', $share);
+        $lesson->setAttribute('join_url', is_string($room) && $room !== '' ? 'https://meet.jit.si/'.$room : null);
+
+        return $lesson;
+    }
+
+    protected function findOwnLesson(Request $request, int $id, bool $allowStudent = false): Lesson
+    {
+        $lesson = Lesson::query()->with('subscription.package')->findOrFail($id);
+        $user = $request->user();
+        $mine = (int) $lesson->tutor_id === (int) $user->id
+            || ($allowStudent && (int) $lesson->student_id === (int) $user->id);
+        if (! $mine) {
+            abort(403);
+        }
+
+        return $lesson;
+    }
+
+    protected function activePaidLink(int $studentId, int $tutorId): ?Subscription
+    {
+        return Subscription::query()
+            ->with('package')
+            ->where('student_id', $studentId)
+            ->where('tutor_id', $tutorId)
+            ->where('status', 'active')
+            ->where(function ($query) {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()->toDateString());
+            })
+            ->latest('id')
+            ->first();
+    }
+
+    protected function freshMeetingRoom(?int $lessonId = null): string
+    {
+        return 'SirGenAhanna'.($lessonId ?: 'n').Str::lower(Str::random(10));
+    }
+
+    protected function isAudioUpload(Request $request): bool
+    {
+        if (! $request->hasFile('attachment')) {
+            return false;
+        }
+        $name = strtolower((string) $request->file('attachment')->getClientOriginalName());
+
+        return (bool) preg_match('/\.(aac|m4a|mp3|wav|ogg|amr|3gp)$/', $name);
     }
 
     protected function division(Request $request): ?string

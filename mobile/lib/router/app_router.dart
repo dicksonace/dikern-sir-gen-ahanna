@@ -5,6 +5,7 @@ import '../screens/auth/welcome_screen.dart';
 import '../screens/shared/detail_screens.dart';
 import '../screens/shared/question_screen.dart';
 import '../screens/student/student_shell.dart';
+import '../screens/tutor/schedule_lesson_screen.dart';
 import '../screens/tutor/tutor_shell.dart';
 import '../state/auth_state.dart';
 
@@ -52,7 +53,18 @@ GoRouter createRouter(AuthState auth) {
           );
         },
       ),
-      GoRoute(path: '/live-lesson', builder: (context, state) => const LiveLessonScreen()),
+      GoRoute(
+        path: '/live-lesson',
+        builder: (context, state) => LiveLessonScreen(
+          lesson: state.extra is LessonModel ? state.extra as LessonModel : null,
+        ),
+      ),
+      GoRoute(
+        path: '/schedule-lesson',
+        builder: (context, state) => ScheduleLessonScreen(
+          existing: state.extra is LessonModel ? state.extra as LessonModel : null,
+        ),
+      ),
       GoRoute(
         path: '/question/:id',
         builder: (context, state) => QuestionScreen(

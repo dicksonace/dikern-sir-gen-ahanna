@@ -39,7 +39,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/subscribe', [PlatformController::class, 'subscribe']);
     Route::get('/my-subscriptions', [PlatformController::class, 'mySubscriptions']);
     Route::get('/lessons', [PlatformController::class, 'lessons']);
+    Route::get('/lesson-students', [PlatformController::class, 'lessonStudents']);
+    Route::post('/lessons', [PlatformController::class, 'storeLesson']);
+    Route::put('/lessons/{id}', [PlatformController::class, 'updateLesson']);
     Route::post('/lessons/{id}/start', [PlatformController::class, 'startLesson']);
+    Route::post('/lessons/{id}/end', [PlatformController::class, 'endLesson']);
+    Route::post('/lessons/{id}/cancel', [PlatformController::class, 'cancelLesson']);
 
     Route::get('/questions', [PlatformController::class, 'questions']);
     Route::post('/questions', [PlatformController::class, 'askQuestion']);

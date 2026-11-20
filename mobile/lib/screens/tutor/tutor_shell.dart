@@ -208,10 +208,7 @@ class _TutorHomeState extends State<_TutorHome> {
                               ),
                             ),
                             ElevatedButton(
-                              onPressed: () async {
-                                await context.read<ApiClient>().startLesson(next.first.id);
-                                if (context.mounted) context.push('/live-lesson');
-                              },
+                              onPressed: () => context.push('/live-lesson', extra: next.first),
                               child: const Text('Start'),
                             ),
                           ],
@@ -226,6 +223,20 @@ class _TutorHomeState extends State<_TutorHome> {
                           const Divider(height: 22),
                           _row(Icons.schedule_rounded, law ? 'Consultations loaded' : 'Lessons loaded', '${data.lessons.length} total'),
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          final saved = await context.push<bool>('/schedule-lesson');
+                          if (saved == true && context.mounted) {
+                            setState(() => future = _load(force: true));
+                          }
+                        },
+                        icon: const Icon(Icons.event_available_rounded),
+                        label: Text(law ? 'Set a consultation time' : 'Schedule a live class'),
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -251,6 +262,26 @@ class _TutorHomeState extends State<_TutorHome> {
                                   ),
                                 ),
                                 StatusPill(l.status, color: l.status == 'completed' ? AppColors.teal : AppColors.amber),
+                                if (l.status == 'scheduled' || l.status == 'live')
+                                  PopupMenuButton<String>(
+                                    onSelected: (value) async {
+                                      final api = context.read<ApiClient>();
+                                      if (value == 'join') {
+                                        context.push('/live-lesson', extra: l);
+                                      } else if (value == 'move') {
+                                        final saved = await context.push<bool>('/schedule-lesson', extra: l);
+                                        if (saved == true && mounted) setState(() => future = _load(force: true));
+                                      } else if (value == 'cancel') {
+                                        await api.cancelLesson(l.id);
+                                        if (mounted) setState(() => future = _load(force: true));
+                                      }
+                                    },
+                                    itemBuilder: (context) => [
+                                      PopupMenuItem(value: 'join', child: Text(law ? 'Open consultation' : 'Open class')),
+                                      if (l.status == 'scheduled') const PopupMenuItem(value: 'move', child: Text('Change time')),
+                                      const PopupMenuItem(value: 'cancel', child: Text('Cancel')),
+                                    ],
+                                  ),
                               ],
                             ),
                           ),
