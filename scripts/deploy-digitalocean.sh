@@ -39,7 +39,8 @@ docker compose restart queue scheduler
 docker image prune -f >/dev/null"
 
 echo "==> Checking"
-curl -sS https://api.sirgenahanna.com/api/health; echo
-curl -sS -o /dev/null -w 'admin %{http_code}\n' https://admin.sirgenahanna.com/
-curl -sS -o /dev/null -w 'apk %{http_code}\n' -r 0-0 https://sirgenahanna.com/app/Sir-Gen-Ahanna.apk
+# Not fatal: until DNS points at the droplet these reach the old host.
+curl -sS --max-time 15 https://api.sirgenahanna.com/api/health || true; echo
+curl -sS --max-time 15 -o /dev/null -w 'admin %{http_code}\n' https://admin.sirgenahanna.com/ || true
+curl -sS --max-time 15 -o /dev/null -w 'apk %{http_code}\n' -r 0-0 https://sirgenahanna.com/app/Sir-Gen-Ahanna.apk || true
 echo "==> Done"

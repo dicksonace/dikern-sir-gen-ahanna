@@ -1,0 +1,40 @@
+# Deploys to the DigitalOcean droplet on every push to main (and on demand).
+# Needs two repository secrets:
+#   DO_HOST     deploy@<droplet-ip>
+#   DO_SSH_KEY  private key whose public half is in the deploy user's authorized_keys
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "mobile/**"
+      - "docs/**"
+      - "design-system/**"
+      - "**.md"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+          DO_SSH_KEY: ${{ secrets.DO_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DO_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${DO_HOST#*@}" >> ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+        run: scripts/deploy-digitalocean.sh
