@@ -30,6 +30,10 @@ class AuthController extends Controller
             ->with('tutorProfile:id,user_id,status')
             ->first();
         if ($existing) {
+            if ($existing->email_verified_at === null && $existing->role !== 'admin') {
+                $code = $this->issueVerification($existing);
+                return $this->needsVerification($existing, minted: false, code: $code);
+            }
             throw ValidationException::withMessages([
                 'email' => [$this->existingAccountMessage($existing)],
             ]);
@@ -59,18 +63,7 @@ class AuthController extends Controller
 
         $code = AccountMailer::queueVerification($user);
 
-        $payload = [
-            'verification_required' => true,
-            'message' => 'Account created. Confirm the code we emailed you, then sign in.',
-            'email' => $user->email,
-            'division' => $user->division,
-        ];
-
-        if (app()->environment('local')) {
-            $payload['verification_code'] = $code;
-        }
-
-        return response()->json($payload, 201);
+        return $this->needsVerification($user, minted: true, status: 201, code: $code);
     }
 
     public function verifyEmail(Request $request)
@@ -127,11 +120,20 @@ class AuthController extends Controller
                 ]);
             }
 
-            AccountMailer::queueVerification($user);
+            $code = AccountMailer::queueVerification($user);
+            $payload = [
+                'message' => 'A new code is on the way. It expires in 24 hours. Only the newest code works.',
+            ];
+            if ($code && config('mail.echo_verification_code')) {
+                $payload['verification_code'] = $code;
+                $payload['message'] = 'Your confirmation code is '.$code.'. It expires in 24 hours. Gmail can be slow, so you can enter this code now.';
+            }
+
+            return response()->json($payload);
         }
 
         return response()->json([
-            'message' => 'A new code is on the way. It expires in 60 minutes.',
+            'message' => 'A new code is on the way. It expires in 24 hours. Only the newest code works.',
         ]);
     }
 
@@ -166,9 +168,8 @@ class AuthController extends Controller
         }
 
         if ($user->email_verified_at === null) {
-            throw ValidationException::withMessages([
-                'email' => ['This email is not confirmed yet. Enter the code from the email, or send a new one.'],
-            ]);
+            $code = $this->issueVerification($user);
+            return $this->needsVerification($user, minted: false, code: $code);
         }
 
         $token = $user->createToken('mobile')->plainTextToken;
@@ -333,7 +334,7 @@ class AuthController extends Controller
             ? DB::table('email_verification_codes')->where('email', AccountMailer::key($user))->first()
             : null;
         $created = $row?->created_at ? \Illuminate\Support\Carbon::parse($row->created_at) : null;
-        $fresh = $created && $created->greaterThan(now()->subMinutes(60));
+        $fresh = $created && $created->greaterThan(now()->subMinutes(AccountMailer::CODE_MINUTES));
 
         if (! $user || ! $row) {
             throw ValidationException::withMessages([
@@ -357,6 +358,42 @@ class AuthController extends Controller
         DB::table('email_verification_codes')->where('email', AccountMailer::key($user))->delete();
 
         return $user->fresh();
+    }
+
+    protected function issueVerification(User $user): ?string
+    {
+        if (config('mail.echo_verification_code')) {
+            return AccountMailer::queueVerification($user);
+        }
+
+        $row = DB::table('email_verification_codes')->where('email', AccountMailer::key($user))->first();
+        $created = $row?->created_at ? \Illuminate\Support\Carbon::parse($row->created_at) : null;
+        if ($created && $created->greaterThan(now()->subMinutes(15))) {
+            return null;
+        }
+
+        return AccountMailer::queueVerification($user);
+    }
+
+    protected function needsVerification(User $user, bool $minted, int $status = 409, ?string $code = null): \Illuminate\Http\JsonResponse
+    {
+        $message = $minted
+            ? 'Account created. Confirm the code we emailed you. It expires in 24 hours. Keep this screen open, or sign in with the same email to enter the code.'
+            : 'This email is waiting for its confirmation code. Enter the code from the email. Do not create a new account. The code stays valid for 24 hours.';
+
+        $payload = [
+            'verification_required' => true,
+            'email' => $user->email,
+            'division' => $user->division,
+            'message' => $message,
+        ];
+
+        if ($code && config('mail.echo_verification_code')) {
+            $payload['verification_code'] = $code;
+            $payload['message'] = 'Your confirmation code is '.$code.'. It expires in 24 hours. Gmail can be slow, so you can enter this code now.';
+        }
+
+        return response()->json($payload, $status);
     }
 
     protected function resetKey(string $email, string $division): string

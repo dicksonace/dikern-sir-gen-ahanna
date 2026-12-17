@@ -5,7 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../../models/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_state.dart';
 import '../../theme/app_theme.dart';
@@ -63,6 +63,10 @@ class _AuthBodyState extends State<_AuthBody> {
   int resendWait = 0;
   Timer? resendTimer;
   String? notice;
+  String? errorName;
+  String? errorEmail;
+  String? errorPassword;
+  String? errorConfirm;
   List<SubjectGroup> subjectGroups = [];
   Set<int> selectedSubjects = {};
   bool loadingSubjects = false;
@@ -94,10 +98,52 @@ class _AuthBodyState extends State<_AuthBody> {
     super.dispose();
   }
 
+  static const _pendingEmailKey = 'pending_verify_email';
+  static const _pendingSideKey = 'pending_verify_side';
+
   @override
   void initState() {
     super.initState();
+    _restorePending();
     if (widget.registering) _loadSubjects();
+  }
+
+  Future<void> _restorePending() async {
+    final prefs = await SharedPreferences.getInstance();
+    final pendingEmail = prefs.getString(_pendingEmailKey);
+    final pendingSide = prefs.getString(_pendingSideKey);
+    if (pendingEmail == null || pendingEmail.isEmpty || !mounted) return;
+    setState(() {
+      email.text = pendingEmail;
+      if (pendingSide == 'law' || pendingSide == 'tutor') side = pendingSide!;
+      awaitingCode = true;
+      notice = 'Enter the confirmation code from the email. The app keeps this screen if you close it. The code stays valid for 24 hours.';
+    });
+  }
+
+  Future<void> _rememberPending() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_pendingEmailKey, email.text.trim());
+    await prefs.setString(_pendingSideKey, side);
+  }
+
+  Future<void> _clearPending() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_pendingEmailKey);
+    await prefs.remove(_pendingSideKey);
+  }
+
+  void _showCodeForm(String message, {String? nextEmail, String? nextSide, String? verificationCode}) {
+    setState(() {
+      if (nextEmail != null && nextEmail.isNotEmpty) email.text = nextEmail;
+      if (nextSide == 'law' || nextSide == 'tutor') side = nextSide!;
+      awaitingCode = true;
+      notice = message;
+      if (verificationCode != null && verificationCode.isNotEmpty) {
+        code.text = verificationCode;
+      }
+    });
+    _rememberPending();
   }
 
   void _setSide(String next) {
@@ -139,24 +185,26 @@ class _AuthBodyState extends State<_AuthBody> {
 
   Future<void> _submit() async {
     final address = email.text.trim();
-    if (address.isEmpty || password.text.isEmpty || (widget.registering && name.text.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Fill in your name, email, and password.')),
-      );
+    final nameErr = widget.registering && name.text.trim().isEmpty ? 'Enter your full name.' : null;
+    final emailErr = address.isEmpty ? 'Enter your email.' : null;
+    final passErr = password.text.isEmpty ? 'Enter your password.' : null;
+    final confirmErr = widget.registering && password.text != confirm.text ? 'Passwords do not match.' : null;
+    final subjectErr = widget.registering && isTeacher && selectedSubjects.isEmpty
+        ? (side == 'law' ? 'Pick the practice areas you work in.' : 'Pick the subjects you teach.')
+        : null;
+    if (nameErr != null || emailErr != null || passErr != null || confirmErr != null || subjectErr != null) {
+      setState(() {
+        errorName = nameErr;
+        errorEmail = emailErr;
+        errorPassword = passErr;
+        errorConfirm = confirmErr;
+        notice = subjectErr;
+      });
       return;
     }
-    if (widget.registering && password.text != confirm.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwords do not match.')),
-      );
-      return;
-    }
-    if (widget.registering && isTeacher && selectedSubjects.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(side == 'law' ? 'Pick the practice areas you work in.' : 'Pick the subjects you teach.')),
-      );
-      return;
-    }
+    setState(() {
+      errorName = errorEmail = errorPassword = errorConfirm = null;
+    });
     setState(() => loading = true);
     final auth = context.read<AuthState>();
     try {
@@ -171,28 +219,37 @@ class _AuthBodyState extends State<_AuthBody> {
         );
         if (!mounted) return;
         if (data['verification_required'] == true) {
-          final sent = data['verification_code'];
-          setState(() {
-            awaitingCode = true;
-            notice = 'We emailed a confirmation code. It expires in 60 minutes. Enter it below.';
-            if (sent is String) code.text = sent;
-          });
+          _showCodeForm(
+            (data['message'] as String?) ??
+                'We emailed a confirmation code. It expires in 24 hours. Keep this screen, or sign in later with the same email to enter the code.',
+            verificationCode: data['verification_code']?.toString(),
+          );
           return;
         }
       } else {
         await auth.login(address, password.text, division: side);
       }
       if (!mounted) return;
+      await _clearPending();
       context.go(auth.homeRouteForRole());
+    } on VerificationRequiredException catch (e) {
+      if (!mounted) return;
+      _showCodeForm(
+        e.message,
+        nextEmail: e.email,
+        nextSide: e.division,
+        verificationCode: e.verificationCode,
+      );
     } catch (e) {
       if (!mounted) return;
       final text = '$e';
       setState(() {
         notice = text;
-        if (text.contains('email code') || text.contains('not confirmed yet')) {
+        if (text.contains('email code') || text.contains('not confirmed yet') || text.contains('waiting for')) {
           awaitingCode = true;
         }
       });
+      if (awaitingCode) _rememberPending();
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -208,6 +265,14 @@ class _AuthBodyState extends State<_AuthBody> {
             code: code.text.trim(),
           );
       if (!mounted) return;
+      await _clearPending();
+      if (password.text.isEmpty) {
+        setState(() {
+          awaitingCode = false;
+          notice = 'Email confirmed. Enter your password and sign in.';
+        });
+        return;
+      }
       await context.read<AuthState>().login(email.text.trim(), password.text, division: side);
       if (!mounted) return;
       context.go(context.read<AuthState>().homeRouteForRole());
@@ -233,9 +298,14 @@ class _AuthBodyState extends State<_AuthBody> {
   Future<void> _resendCode() async {
     setState(() => loading = true);
     try {
-      await context.read<ApiClient>().resendVerification(email: email.text.trim(), division: side);
+      final data = await context.read<ApiClient>().resendVerification(email: email.text.trim(), division: side);
       if (!mounted) return;
-      setState(() => notice = 'A new code is on the way. It expires in 60 minutes. Check spam too. Only the newest code works.');
+      final sent = data['verification_code']?.toString();
+      setState(() {
+        notice = (data['message'] as String?) ??
+            'A new code is on the way. It expires in 24 hours. Check spam too. Only the newest code works.';
+        if (sent != null && sent.isNotEmpty) code.text = sent;
+      });
       _startResendWait();
     } catch (e) {
       if (!mounted) return;
@@ -267,15 +337,19 @@ class _AuthBodyState extends State<_AuthBody> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Image.asset(
-                    'assets/images/app_logo.png',
-                    width: 64,
-                    height: 64,
-                    fit: BoxFit.cover,
+                Semantics(
+                  image: true,
+                  label: 'සර් ගෙන් අහන්න logo',
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset(
+                      'assets/images/app_logo.png',
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ).animate().fadeIn(delay: 80.ms),
+                ).animate(target: MediaQuery.of(context).disableAnimations ? 0 : 1).fadeIn(delay: 80.ms),
                 const SizedBox(height: 16),
                 Text(
                   'සර් ගෙන්\nඅහන්න',
@@ -305,6 +379,7 @@ class _AuthBodyState extends State<_AuthBody> {
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           child: SoftCard(
             padding: const EdgeInsets.all(20),
+            child: AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -337,7 +412,10 @@ class _AuthBodyState extends State<_AuthBody> {
                   TextField(
                     controller: name,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Full name'),
+                    textCapitalization: TextCapitalization.words,
+                    autofillHints: const [AutofillHints.name],
+                    onChanged: (_) => setState(() => errorName = null),
+                    decoration: InputDecoration(labelText: 'Full name', errorText: errorName),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -346,7 +424,9 @@ class _AuthBodyState extends State<_AuthBody> {
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autocorrect: false,
-                  decoration: const InputDecoration(labelText: 'Email'),
+                  autofillHints: const [AutofillHints.email],
+                  onChanged: (_) => setState(() => errorEmail = null),
+                  decoration: InputDecoration(labelText: 'Email', errorText: errorEmail),
                 ),
                 if (widget.registering) ...[
                   const SizedBox(height: 12),
@@ -388,10 +468,14 @@ class _AuthBodyState extends State<_AuthBody> {
                   controller: password,
                   obscureText: hidePassword,
                   textInputAction: widget.registering ? TextInputAction.next : TextInputAction.done,
+                  autofillHints: widget.registering ? const [AutofillHints.newPassword] : const [AutofillHints.password],
+                  onChanged: (_) => setState(() => errorPassword = null),
                   onSubmitted: widget.registering ? null : (_) => loading ? null : _submit(),
                   decoration: InputDecoration(
                     labelText: 'Password',
+                    errorText: errorPassword,
                     suffixIcon: IconButton(
+                      tooltip: hidePassword ? 'Show password' : 'Hide password',
                       onPressed: () => setState(() => hidePassword = !hidePassword),
                       icon: Icon(hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                     ),
@@ -403,13 +487,15 @@ class _AuthBodyState extends State<_AuthBody> {
                     controller: confirm,
                     obscureText: hidePassword,
                     textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.newPassword],
+                    onChanged: (_) => setState(() => errorConfirm = null),
                     onSubmitted: (_) => loading ? null : _submit(),
-                    decoration: const InputDecoration(labelText: 'Confirm password'),
+                    decoration: InputDecoration(labelText: 'Confirm password', errorText: errorConfirm),
                   ),
                 ],
                 if (notice != null) ...[
                   const SizedBox(height: 12),
-                  Text(notice!, style: const TextStyle(color: AppColors.tealDeep, fontWeight: FontWeight.w700, height: 1.35)),
+                  FormBanner(notice!, error: notice!.toLowerCase().contains('error') || notice!.contains('Pick') || notice!.contains('match')),
                 ],
                 if (awaitingCode) ...[
                   const SizedBox(height: 12),
@@ -465,6 +551,7 @@ class _AuthBodyState extends State<_AuthBody> {
                 ),
               ],
             ),
+            ),
           ),
         ),
       ],
@@ -480,22 +567,23 @@ class _SideTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.sand,
+        color: dark ? Colors.white.withValues(alpha: 0.06) : AppColors.sand,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          _tab('Learning', 'tutor'),
-          _tab('Law advice', 'law'),
+          _tab(context, 'Learning', 'tutor'),
+          _tab(context, 'Law advice', 'law'),
         ],
       ),
     );
   }
 
-  Widget _tab(String label, String value) {
+  Widget _tab(BuildContext context, String label, String value) {
     final selected = side == value;
     return Expanded(
       child: Material(
@@ -504,14 +592,16 @@ class _SideTabs extends StatelessWidget {
         child: InkWell(
           onTap: () => onChanged(value),
           borderRadius: BorderRadius.circular(11),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : AppColors.ink,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : Theme.of(context).colorScheme.onSurface,
+                ),
               ),
             ),
           ),

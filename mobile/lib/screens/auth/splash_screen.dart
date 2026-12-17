@@ -24,7 +24,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
+    );
+    if (!WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
+      _pulse.repeat(reverse: true);
+    }
     _boot();
   }
 
@@ -32,9 +35,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     final auth = context.read<AuthState>();
     final api = context.read<ApiClient>();
 
-    // Let the logo animation play, and probe API in parallel.
+    final reduce = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
     final results = await Future.wait([
-      Future.delayed(const Duration(milliseconds: 2400)),
+      Future.delayed(Duration(milliseconds: reduce ? 400 : 1600)),
       api.health(),
       Future(() async {
         while (auth.booting) {
@@ -68,6 +71,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -89,39 +93,61 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             Positioned(
               top: -60,
               right: -40,
-              child: _Orb(size: 200, color: Colors.white.withValues(alpha: 0.08))
-                  .animate(onPlay: (c) => c.repeat(reverse: true))
-                  .moveY(begin: 0, end: 18, duration: 3200.ms, curve: Curves.easeInOut),
+              child: ExcludeSemantics(
+                child: reduce
+                    ? _Orb(size: 200, color: Colors.white.withValues(alpha: 0.08))
+                    : _Orb(size: 200, color: Colors.white.withValues(alpha: 0.08))
+                        .animate(onPlay: (c) => c.repeat(reverse: true))
+                        .moveY(begin: 0, end: 18, duration: 3200.ms, curve: Curves.easeInOut),
+              ),
             ),
             Positioned(
               bottom: 80,
               left: -50,
-              child: _Orb(size: 160, color: AppColors.amber.withValues(alpha: 0.16))
-                  .animate(onPlay: (c) => c.repeat(reverse: true))
-                  .moveY(begin: 0, end: -14, duration: 2800.ms, curve: Curves.easeInOut),
+              child: ExcludeSemantics(
+                child: reduce
+                    ? _Orb(size: 160, color: AppColors.amber.withValues(alpha: 0.16))
+                    : _Orb(size: 160, color: AppColors.amber.withValues(alpha: 0.16))
+                        .animate(onPlay: (c) => c.repeat(reverse: true))
+                        .moveY(begin: 0, end: -14, duration: 2800.ms, curve: Curves.easeInOut),
+              ),
             ),
             SafeArea(
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    ScaleTransition(
-                      scale: Tween(begin: 0.96, end: 1.04).animate(
-                        CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(32),
-                        child: Image.asset(
-                          'assets/images/app_logo.png',
-                          width: 132,
-                          height: 132,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    )
-                        .animate()
-                        .fadeIn(duration: 500.ms)
-                        .scale(begin: const Offset(0.6, 0.6), end: const Offset(1, 1), curve: Curves.easeOutBack, duration: 700.ms),
+                    Semantics(
+                      image: true,
+                      label: 'සර් ගෙන් අහන්න',
+                      child: reduce
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(32),
+                              child: Image.asset(
+                                'assets/images/app_logo.png',
+                                width: 132,
+                                height: 132,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          : ScaleTransition(
+                              scale: Tween(begin: 0.96, end: 1.04).animate(
+                                CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(32),
+                                child: Image.asset(
+                                  'assets/images/app_logo.png',
+                                  width: 132,
+                                  height: 132,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            )
+                              .animate()
+                              .fadeIn(duration: 500.ms)
+                              .scale(begin: const Offset(0.6, 0.6), end: const Offset(1, 1), curve: Curves.easeOutBack, duration: 700.ms),
+                    ),
                     const SizedBox(height: 28),
                     Text(
                       'සර් ගෙන් අහන්න',

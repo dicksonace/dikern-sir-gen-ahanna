@@ -6,44 +6,58 @@ class SoftCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
+  final String? semanticLabel;
 
   const SoftCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.onTap,
+    this.semanticLabel,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final card = Container(
-      width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.dividerColor),
-        boxShadow: dark
-            ? const []
-            : [
+    final radius = BorderRadius.circular(AppRadii.lg);
+    final body = Padding(padding: padding, child: child);
+
+    final material = Material(
+      color: theme.colorScheme.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: theme.colorScheme.outline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      shadowColor: AppColors.teal.withValues(alpha: dark ? 0 : 0.12),
+      child: onTap == null
+          ? body
+          : InkWell(
+              onTap: onTap,
+              child: body,
+            ),
+    );
+
+    final card = dark
+        ? material
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
                 BoxShadow(
-                  color: AppColors.teal.withValues(alpha: 0.05),
+                  color: AppColors.teal.withValues(alpha: 0.06),
                   blurRadius: 18,
                   offset: const Offset(0, 8),
                 ),
               ],
-      ),
-      child: child,
-    );
+            ),
+            child: material,
+          );
 
-    if (onTap == null) return card;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: card,
-    );
+    if (semanticLabel == null) return card;
+    return Semantics(button: onTap != null, label: semanticLabel, child: card);
   }
 }
 
@@ -65,16 +79,16 @@ class SectionTitle extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: GoogleFonts.sora(fontSize: 20, fontWeight: FontWeight.w700),
+                style: GoogleFonts.sora(fontSize: 20, fontWeight: FontWeight.w700, height: 1.25),
               ),
               if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(subtitle!, style: const TextStyle(color: AppColors.muted)),
+                const SizedBox(height: AppSpace.xs),
+                Text(subtitle!, style: TextStyle(color: context.mutedColor, height: 1.4)),
               ],
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     );
   }
@@ -88,15 +102,18 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
+    return Semantics(
+      label: 'Status $label',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12, height: 1.2),
+        ),
       ),
     );
   }
@@ -122,33 +139,36 @@ class GradientHeader extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Positioned(
+          const Positioned(
             right: -40,
             top: -30,
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.08),
-              ),
-            ),
+            child: ExcludeSemantics(child: _HeaderOrb(size: 160, color: Color(0x14FFFFFF))),
           ),
           Positioned(
             left: -20,
             bottom: 10,
-            child: Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.amber.withValues(alpha: 0.18),
-              ),
+            child: ExcludeSemantics(
+              child: _HeaderOrb(size: 100, color: AppColors.amber.withValues(alpha: 0.18)),
             ),
           ),
           SafeArea(child: child),
         ],
       ),
+    );
+  }
+}
+
+class _HeaderOrb extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _HeaderOrb({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
   }
 }
@@ -170,12 +190,63 @@ class AppSearchField extends StatelessWidget {
     return TextField(
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 16, height: 1.4),
       decoration: InputDecoration(
+        labelText: hint,
         hintText: hint,
-        prefixIcon: const Icon(Icons.search_rounded),
-        isDense: true,
+        prefixIcon: ExcludeSemantics(child: Icon(Icons.search_rounded, color: context.mutedColor)),
         filled: true,
         fillColor: Theme.of(context).colorScheme.surface,
+      ),
+    );
+  }
+}
+
+class PersonAvatar extends StatelessWidget {
+  final String name;
+  final double radius;
+
+  const PersonAvatar(this.name, {super.key, this.radius = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final letter = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: AppColors.teal.withValues(alpha: 0.15),
+      child: Text(
+        letter,
+        style: GoogleFonts.sora(
+          fontWeight: FontWeight.w700,
+          color: AppColors.tealDeep,
+          fontSize: radius * 0.72,
+        ),
+      ),
+    );
+  }
+}
+
+class FormBanner extends StatelessWidget {
+  final String text;
+  final bool error;
+
+  const FormBanner(this.text, {super.key, this.error = true});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = error ? Theme.of(context).colorScheme.error : AppColors.tealDeep;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w700, height: 1.35)),
       ),
     );
   }
@@ -193,7 +264,18 @@ class _LoadingPulseState extends State<LoadingPulse> with SingleTickerProviderSt
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.of(context).disableAnimations;
+    if (reduce) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -203,6 +285,7 @@ class _LoadingPulseState extends State<LoadingPulse> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return widget.child;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final color = dark ? const Color(0xFF2A383B) : const Color(0xFFE4E9EB);
     return AnimatedBuilder(
@@ -286,12 +369,49 @@ class PageSkeleton extends StatelessWidget {
 
 class EmptyHint extends StatelessWidget {
   final String text;
-  const EmptyHint(this.text, {super.key});
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const EmptyHint(
+    this.text, {
+    super.key,
+    this.icon = Icons.inbox_outlined,
+    this.actionLabel,
+    this.onAction,
+  });
 
   @override
   Widget build(BuildContext context) {
     return SoftCard(
-      child: Text(text, style: const TextStyle(color: AppColors.muted)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: AppColors.teal, size: 28),
+          const SizedBox(height: AppSpace.sm),
+          Text(text, style: TextStyle(color: context.mutedColor, height: 1.45, fontSize: 15)),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
+            ),
+          ],
+        ],
+      ),
     );
   }
+}
+
+class ShellNav extends InheritedWidget {
+  final void Function(int index) goTo;
+
+  const ShellNav({super.key, required this.goTo, required super.child});
+
+  static ShellNav? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<ShellNav>();
+  }
+
+  @override
+  bool updateShouldNotify(ShellNav oldWidget) => false;
 }

@@ -13,6 +13,23 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class VerificationRequiredException implements Exception {
+  final String message;
+  final String email;
+  final String division;
+  final String? verificationCode;
+
+  VerificationRequiredException({
+    required this.message,
+    required this.email,
+    required this.division,
+    this.verificationCode,
+  });
+
+  @override
+  String toString() => message;
+}
+
 class _MemoryEntry {
   final Object value;
   final DateTime at;
@@ -116,6 +133,14 @@ class ApiClient extends ChangeNotifier {
             ? 'Too many tries. Wait a minute, then try again.'
             : 'Request failed (${res.statusCode})';
     if (body is Map) {
+      if (body['verification_required'] == true) {
+        throw VerificationRequiredException(
+          message: (body['message'] ?? 'Enter the confirmation code from the email.').toString(),
+          email: (body['email'] ?? '').toString(),
+          division: (body['division'] ?? 'tutor').toString(),
+          verificationCode: body['verification_code']?.toString(),
+        );
+      }
       if (body['message'] != null) message = body['message'].toString();
       if (body['errors'] is Map) {
         final errors = body['errors'] as Map;
@@ -232,13 +257,14 @@ class ApiClient extends ChangeNotifier {
     await _handle(res);
   }
 
-  Future<void> resendVerification({required String email, required String division}) async {
+  Future<Map<String, dynamic>> resendVerification({required String email, required String division}) async {
     final res = await _http.post(
       _uri('/resend-verification'),
       headers: _headers,
       body: jsonEncode({'email': email, 'division': division}),
     );
-    await _handle(res);
+    final data = await _handle(res);
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
   }
 
   Future<AppUser> uploadIdentity({required String kind, required String path, required String filename}) async {

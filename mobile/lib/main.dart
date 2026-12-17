@@ -57,6 +57,7 @@ class SirGenAhannaApp extends StatelessWidget {
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
             themeMode: settings.mode,
+            themeAnimationDuration: const Duration(milliseconds: 200),
             routerConfig: router,
           );
         },

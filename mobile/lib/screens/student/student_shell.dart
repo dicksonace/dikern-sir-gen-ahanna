@@ -114,7 +114,12 @@ class _StudentShellState extends State<StudentShell> with WidgetsBindingObserver
         selected: law ? area : null,
         ready: !law || areasReady,
         onSelect: (subject) => setState(() => area = subject),
-        child: TabFocus(
+        child: ShellNav(
+          goTo: (i) => setState(() {
+            visited.add(i);
+            index = i;
+          }),
+          child: TabFocus(
           index: index,
           child: Scaffold(
           body: IndexedStack(
@@ -141,6 +146,7 @@ class _StudentShellState extends State<StudentShell> with WidgetsBindingObserver
               const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person_rounded), label: 'Profile'),
             ],
           ),
+        ),
         ),
         ),
       ),
@@ -415,6 +421,9 @@ class _StudentHomeState extends State<_StudentHome> {
                             law
                                 ? 'No consultation is booked yet. After payment is verified, your adviser sets the time here.'
                                 : 'No live class is booked yet. After payment is verified, your teacher sets the day and time here.',
+                            icon: Icons.event_available_outlined,
+                            actionLabel: law ? 'Browse advisers' : 'Browse tutors',
+                            onAction: () => ShellNav.maybeOf(context)?.goTo(1),
                           )
                         else
                           ...upcoming.take(2).map((lesson) => Padding(
@@ -449,18 +458,17 @@ class _StudentHomeState extends State<_StudentHome> {
                                         style: const TextStyle(color: AppColors.muted),
                                       ),
                                       const SizedBox(height: 16),
-                                      Row(
+                                      Wrap(
+                                        spacing: 10,
+                                        runSpacing: 10,
                                         children: [
-                                          Expanded(
-                                            child: ElevatedButton.icon(
-                                              onPressed: () {
-                                                context.push('/live-lesson', extra: lesson);
-                                              },
-                                              icon: const Icon(Icons.videocam_rounded),
-                                              label: Text(law ? 'Join consultation' : 'Join class'),
-                                            ),
+                                          ElevatedButton.icon(
+                                            onPressed: () {
+                                              context.push('/live-lesson', extra: lesson);
+                                            },
+                                            icon: const Icon(Icons.videocam_rounded),
+                                            label: Text(law ? 'Join consultation' : 'Join class'),
                                           ),
-                                          const SizedBox(width: 10),
                                           OutlinedButton(
                                             onPressed: () async {
                                               if (lesson.tutor == null) return;
@@ -470,7 +478,7 @@ class _StudentHomeState extends State<_StudentHome> {
                                                   );
                                               if (context.mounted) {
                                                 ScaffoldMessenger.of(context).showSnackBar(
-                                                  const SnackBar(content: Text('Satisfaction point sent via API')),
+                                                  const SnackBar(content: Text('Satisfaction point sent')),
                                                 );
                                               }
                                             },
@@ -512,9 +520,11 @@ class _StudentHomeState extends State<_StudentHome> {
                           )
                         else
                           SizedBox(
-                            height: 96,
+                            height: 112,
                             child: data.subjects.isEmpty
-                                ? const EmptyHint('No subjects on this track yet.')
+                                ? SoftCard(
+                                    child: Text('No subjects on this track yet.', style: TextStyle(color: context.mutedColor)),
+                                  )
                                 : ListView.separated(
                                     scrollDirection: Axis.horizontal,
                                     itemCount: data.subjects.length,
@@ -524,13 +534,19 @@ class _StudentHomeState extends State<_StudentHome> {
                                       return SoftCard(
                                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                         child: SizedBox(
-                                          width: 92,
+                                          width: 104,
                                           child: Column(
                                             mainAxisAlignment: MainAxisAlignment.center,
                                             children: [
-                                              Icon(_subjectIcon(s.icon), color: AppColors.teal),
+                                              ExcludeSemantics(child: Icon(_subjectIcon(s.icon), color: AppColors.teal)),
                                               const SizedBox(height: 8),
-                                              Text(s.name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                              Text(
+                                                s.name,
+                                                textAlign: TextAlign.center,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, height: 1.25),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -543,7 +559,12 @@ class _StudentHomeState extends State<_StudentHome> {
                         SectionTitle(law ? 'Recent questions' : 'Recent support', subtitle: law ? 'Advice you have asked for' : 'Questions you have sent'),
                         const SizedBox(height: 12),
                         if (data.questions.isEmpty)
-                          const EmptyHint('No questions yet.')
+                          EmptyHint(
+                            'No questions yet.',
+                            icon: Icons.chat_bubble_outline_rounded,
+                            actionLabel: law ? 'Ask for advice' : 'Ask a question',
+                            onAction: () => ShellNav.maybeOf(context)?.goTo(2),
+                          )
                         else
                           ...data.questions.take(5).map((q) => Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
@@ -725,16 +746,10 @@ class _TutorsTabState extends State<_TutorsTab> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: SoftCard(
                         onTap: () => context.push('/tutor-profile/${t.id}', extra: t),
+                        semanticLabel: '${t.displayName}, ${t.subjectLabel}',
                         child: Row(
                           children: [
-                            CircleAvatar(
-                              radius: 28,
-                              backgroundColor: AppColors.teal.withValues(alpha: 0.15),
-                              child: Text(
-                                t.displayName.isNotEmpty ? t.displayName[0] : 'T',
-                                style: GoogleFonts.sora(fontWeight: FontWeight.w700, color: AppColors.tealDeep),
-                              ),
-                            ),
+                            PersonAvatar(t.displayName),
                             const SizedBox(width: 14),
                             Expanded(
                               child: Column(
@@ -745,7 +760,7 @@ class _TutorsTabState extends State<_TutorsTab> {
                                   const SizedBox(height: 6),
                                   Row(
                                     children: [
-                                      const Icon(Icons.thumb_up_alt_rounded, size: 14, color: AppColors.amber),
+                                      const ExcludeSemantics(child: Icon(Icons.thumb_up_alt_rounded, size: 14, color: AppColors.amber)),
                                       const SizedBox(width: 4),
                                       Text('${t.satisfactionPoints} points', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                                     ],
@@ -753,7 +768,7 @@ class _TutorsTabState extends State<_TutorsTab> {
                                 ],
                               ),
                             ),
-                            const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                            ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: context.mutedColor)),
                           ],
                         ),
                       ).animate().fadeIn(delay: (80 * entry.$1).ms),
@@ -771,16 +786,10 @@ class _TutorsTabState extends State<_TutorsTab> {
     final role = tutor.user?.roleLabel ?? 'Adviser';
     return SoftCard(
       onTap: () => context.push('/tutor-profile/${tutor.id}', extra: tutor),
+      semanticLabel: '${tutor.displayName}, $role',
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: AppColors.teal.withValues(alpha: 0.15),
-            child: Text(
-              tutor.displayName.isNotEmpty ? tutor.displayName[0] : 'A',
-              style: GoogleFonts.sora(fontWeight: FontWeight.w700, color: AppColors.tealDeep),
-            ),
-          ),
+          PersonAvatar(tutor.displayName),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -799,7 +808,7 @@ class _TutorsTabState extends State<_TutorsTab> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+          ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: context.mutedColor)),
         ],
       ),
     );
@@ -1105,7 +1114,7 @@ class _MiniStat extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(value, style: GoogleFonts.sora(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-            Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11)),
+            Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 11, height: 1.2)),
           ],
         ),
       ),

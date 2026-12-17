@@ -142,26 +142,20 @@ class AccountProfile extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 SoftCard(
-                  padding: EdgeInsets.zero,
-                  child: InkWell(
-                    onTap: () async {
-                      await context.read<AuthState>().logout();
-                      if (context.mounted) context.go('/welcome');
-                    },
-                    borderRadius: BorderRadius.circular(18),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                      child: Row(
-                        children: [
-                          Icon(Icons.logout_rounded, color: AppColors.coral),
-                          SizedBox(width: 12),
-                          Expanded(
-                            child: Text('Sign out', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.coral)),
-                          ),
-                          Icon(Icons.chevron_right_rounded, color: AppColors.coral),
-                        ],
+                  onTap: () async {
+                    await context.read<AuthState>().logout();
+                    if (context.mounted) context.go('/welcome');
+                  },
+                  semanticLabel: 'Sign out',
+                  child: const Row(
+                    children: [
+                      ExcludeSemantics(child: Icon(Icons.logout_rounded, color: AppColors.coral)),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text('Sign out', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.coral)),
                       ),
-                    ),
+                      ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: AppColors.coral)),
+                    ],
                   ),
                 ),
               ],
@@ -323,21 +317,15 @@ class _SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SoftCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Row(
-            children: [
-              Icon(icon, color: AppColors.teal),
-              const SizedBox(width: 12),
-              Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-            ],
-          ),
-        ),
+      onTap: onTap,
+      semanticLabel: label,
+      child: Row(
+        children: [
+          ExcludeSemantics(child: Icon(icon, color: AppColors.teal)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
+          ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: context.mutedColor)),
+        ],
       ),
     );
   }
@@ -474,7 +462,7 @@ class _Fact extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+              Text(label, style: TextStyle(color: context.mutedColor, fontSize: 12, fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text(value, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.3)),
             ],

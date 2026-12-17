@@ -4,19 +4,33 @@ namespace App\Support;
 
 use App\Models\User;
 use App\Notifications\AccountMail;
+use App\Notifications\ImmediateAccountMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AccountMailer
 {
+    public const CODE_MINUTES = 24 * 60;
+
     public static function side(User $user): string
     {
         return $user->division === 'law' ? 'Law advice' : 'Learning';
     }
 
-    public static function send(User $user, string $subject, string $greeting, array $lines, ?string $actionText = null, ?string $actionUrl = null): void
+    public static function send(User $user, string $subject, string $greeting, array $lines, ?string $actionText = null, ?string $actionUrl = null, bool $now = false): void
     {
-        $user->notify(new AccountMail($subject, $greeting, $lines, $actionText, $actionUrl));
+        if (! $now) {
+            $user->notify(new AccountMail($subject, $greeting, $lines, $actionText, $actionUrl));
+
+            return;
+        }
+
+        try {
+            $user->notifyNow(new ImmediateAccountMail($subject, $greeting, $lines, $actionText, $actionUrl));
+        } catch (\Throwable $e) {
+            report($e);
+            $user->notify((new AccountMail($subject, $greeting, $lines, $actionText, $actionUrl))->delay(now()->addMinutes(2)));
+        }
     }
 
     public static function queueVerification(User $user): string
@@ -40,11 +54,12 @@ class AccountMailer
             'Hello '.$user->name.',',
             [
                 'Confirm the '.self::side($user).' account for '.$user->email.'.',
-                'Your code is '.$code.'. It expires in 60 minutes.',
+                'Your code is '.$code.'. It expires in 24 hours.',
                 'You can enter that code in the app, or open the button in this email.',
             ],
             'Confirm email',
             $link,
+            now: true,
         );
 
         return $code;
@@ -61,6 +76,7 @@ class AccountMailer
                 'Your code is '.$code.'. It expires in 30 minutes.',
                 'If you did not ask for this, you can ignore the email.',
             ],
+            now: true,
         );
     }
 
@@ -93,9 +109,8 @@ class AccountMailer
     public static function queueKycForAdmins(User $subject): void
     {
         $admins = User::where('role', 'admin')->get();
-        foreach ($admins as $admin) {
-            self::send(
-                $admin,
+        foreach ($admins as $i => $admin) {
+            $mail = new AccountMail(
                 'Identity document to review',
                 'Hello '.$admin->name.',',
                 [
@@ -103,6 +118,7 @@ class AccountMailer
                     'Open the admin website and review it under Identity documents.',
                 ],
             );
+            $admin->notify($mail->delay(now()->addSeconds(20 + ($i * 20))));
         }
     }
 

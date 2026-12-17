@@ -76,14 +76,16 @@ class QuestionQueueTabs extends StatelessWidget {
         child: InkWell(
           onTap: () => onChanged(value),
           borderRadius: BorderRadius.circular(11),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              '$label  $count',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: on ? Colors.white : (dark ? Colors.white : AppColors.ink),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              child: Text(
+                '$label  $count',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: on ? Colors.white : (dark ? Colors.white : AppColors.ink),
+                ),
               ),
             ),
           ),
@@ -108,6 +110,7 @@ class QuestionTile extends StatelessWidget {
 
     return SoftCard(
       onTap: onOpen,
+      semanticLabel: '${question.subject?.name ?? 'General'}, ${questionStatusLabel(question.status)}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -123,14 +126,14 @@ class QuestionTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(question.body, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(question.body, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.4)),
           const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
-                child: Text(replyLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted)),
+                child: Text(replyLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.mutedColor)),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.muted),
+              ExcludeSemantics(child: Icon(Icons.chevron_right, color: context.mutedColor)),
             ],
           ),
         ],

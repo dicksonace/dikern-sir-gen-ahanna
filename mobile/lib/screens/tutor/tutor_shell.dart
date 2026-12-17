@@ -61,7 +61,12 @@ class _TutorShellState extends State<TutorShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return TabFocus(
+    return ShellNav(
+      goTo: (i) => setState(() {
+        visited.add(i);
+        index = i;
+      }),
+      child: TabFocus(
       index: index,
       child: Scaffold(
       body: IndexedStack(
@@ -84,6 +89,7 @@ class _TutorShellState extends State<TutorShell> with WidgetsBindingObserver {
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person_rounded), label: 'Profile'),
         ],
       ),
+    ),
     ),
     );
   }
@@ -197,19 +203,28 @@ class _TutorHomeState extends State<_TutorHome> {
                     if (next.isNotEmpty) ...[
                       SoftCard(
                         padding: const EdgeInsets.all(14),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.videocam_rounded, color: AppColors.teal),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                '${next.first.title} · ${next.first.student?.name ?? ''}',
-                                style: const TextStyle(fontWeight: FontWeight.w700),
-                              ),
+                            Row(
+                              children: [
+                                const ExcludeSemantics(child: Icon(Icons.videocam_rounded, color: AppColors.teal)),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    '${next.first.title} · ${next.first.student?.name ?? ''}',
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ],
                             ),
-                            ElevatedButton(
-                              onPressed: () => context.push('/live-lesson', extra: next.first),
-                              child: const Text('Start'),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: () => context.push('/live-lesson', extra: next.first),
+                                child: const Text('Start'),
+                              ),
                             ),
                           ],
                         ),
@@ -242,6 +257,21 @@ class _TutorHomeState extends State<_TutorHome> {
                     const SizedBox(height: 18),
                     SectionTitle(law ? 'Consultation history' : 'Lesson history', subtitle: law ? 'Sessions with your clients' : 'Sessions with your students'),
                     const SizedBox(height: 12),
+                    if (data.lessons.isEmpty)
+                      EmptyHint(
+                        law
+                            ? 'No consultations yet. After a client pays, set the time here.'
+                            : 'No live classes yet. After a student pays, schedule the time here.',
+                        icon: Icons.event_available_outlined,
+                        actionLabel: law ? 'Set a consultation time' : 'Schedule a live class',
+                        onAction: () async {
+                          final saved = await context.push<bool>('/schedule-lesson');
+                          if (saved == true && context.mounted) {
+                            setState(() => future = _load(force: true));
+                          }
+                        },
+                      )
+                    else
                     ...data.lessons.map((l) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: SoftCard(
@@ -264,6 +294,7 @@ class _TutorHomeState extends State<_TutorHome> {
                                 StatusPill(l.status, color: l.status == 'completed' ? AppColors.teal : AppColors.amber),
                                 if (l.status == 'scheduled' || l.status == 'live')
                                   PopupMenuButton<String>(
+                                    tooltip: law ? 'Consultation actions' : 'Lesson actions',
                                     onSelected: (value) async {
                                       final api = context.read<ApiClient>();
                                       if (value == 'join') {
@@ -404,10 +435,15 @@ class _TutorQuestionsState extends State<_TutorQuestions> {
                 ),
                 Expanded(
                   child: questions.isEmpty
-                      ? ListView(children: [
-                          const SizedBox(height: 120),
-                          Center(child: Text(queue == 'closed' ? 'No closed questions.' : 'No active questions.')),
-                        ])
+                      ? ListView(
+                          padding: const EdgeInsets.all(20),
+                          children: [
+                            EmptyHint(
+                              queue == 'closed' ? 'No closed questions.' : 'No active questions.',
+                              icon: Icons.forum_outlined,
+                            ),
+                          ],
+                        )
                       : ListView.builder(
               padding: const EdgeInsets.all(20),
               itemCount: questions.length,

@@ -792,7 +792,7 @@ class PlatformController extends Controller
         $share = (bool) ($lesson->subscription?->package?->includes_screen_share ?? true);
         $room = $lesson->meeting_room;
         $lesson->setAttribute('can_screen_share', $share);
-        $lesson->setAttribute('join_url', is_string($room) && $room !== '' ? 'https://meet.jit.si/'.$room : null);
+        $lesson->setAttribute('join_url', $this->jitsiJoinUrl(is_string($room) ? $room : null));
 
         return $lesson;
     }
@@ -827,6 +827,17 @@ class PlatformController extends Controller
     protected function freshMeetingRoom(?int $lessonId = null): string
     {
         return 'SirGenAhanna'.($lessonId ?: 'n').Str::lower(Str::random(10));
+    }
+
+    protected function jitsiJoinUrl(?string $room): ?string
+    {
+        if (! is_string($room) || $room === '') {
+            return null;
+        }
+
+        // Skip the mobile “open Jitsi app” page so Join goes straight into the browser room.
+        return 'https://meet.jit.si/'.rawurlencode($room)
+            .'#config.deeplinking.disabled=true&config.disableDeepLinking=true';
     }
 
     protected function isAudioUpload(Request $request): bool

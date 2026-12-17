@@ -384,6 +384,16 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
     canShare = lesson?.canScreenShare ?? true;
   }
 
+  Uri _meetingUri(String url) {
+    final uri = Uri.parse(url);
+    final fragment = uri.fragment;
+    if (fragment.contains('deeplinking.disabled') || fragment.contains('disableDeepLinking')) {
+      return uri;
+    }
+    const skipAppPrompt = 'config.deeplinking.disabled=true&config.disableDeepLinking=true';
+    return uri.replace(fragment: fragment.isEmpty ? skipAppPrompt : '$fragment&$skipAppPrompt');
+  }
+
   Future<void> _join() async {
     final current = lesson;
     if (current == null) return;
@@ -397,14 +407,18 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
       if (url == null || url.isEmpty) {
         throw Exception('The live room could not open.');
       }
-      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final uri = _meetingUri(url);
+      var opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      if (!opened) {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
       if (!opened) {
         throw Exception('Install a browser to join the live room.');
       }
       if (!mounted) return;
       setState(() {
         lesson = next;
-        joinUrl = url;
+        joinUrl = uri.toString();
         canShare = payload['can_screen_share'] == true || next.canScreenShare;
       });
     } catch (e) {
@@ -475,8 +489,8 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
                     const SizedBox(height: 16),
                     Text(
                       canShare
-                          ? 'Video and screen share are in the same room. Join, then tap Share in the call to show your board or notes.'
-                          : 'This package is video only. Join the room for the live class. Screen share is off on this package.',
+                          ? 'Join opens the live room in the browser. Do not install the Jitsi app. Then tap Share in the call to show your board or notes.'
+                          : 'Join opens the live room in the browser. Do not install the Jitsi app. Screen share is off on this package.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70, height: 1.4),
                     ),
