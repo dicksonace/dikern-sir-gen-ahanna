@@ -34,3 +34,7 @@ backend/public/storage
 *.log
 
 mobile/android/build/
+
+# Docker deploy
+/.env
+/downloads/

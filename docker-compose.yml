@@ -1,0 +1,65 @@
+# Production stack for one droplet. Values come from .env next to this file
+# (a link to backend/.env; see docs/digitalocean.md).
+x-api: &api
+  build: ./backend
+  image: sirgenahanna-api
+  restart: unless-stopped
+  volumes:
+    - ./backend/.env:/var/www/html/.env:ro
+    - storage:/var/www/html/storage
+  depends_on:
+    mysql:
+      condition: service_healthy
+
+services:
+  app:
+    <<: *api
+
+  queue:
+    <<: *api
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
+
+  scheduler:
+    <<: *api
+    command: ["php", "artisan", "schedule:work"]
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  caddy:
+    build:
+      context: .
+      dockerfile: deploy/caddy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-sirgenahanna.com}
+      ACME_EMAIL: ${ACME_EMAIL:-support@sirgenahanna.com}
+    volumes:
+      - ./downloads:/srv/downloads:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  mysql:
+  storage:
+  caddy_data:
+  caddy_config:

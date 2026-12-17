@@ -1,0 +1,38 @@
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header -Server
+}
+
+api.{$SITE_DOMAIN} {
+	import common
+	request_body {
+		max_size 120MB
+	}
+	# The app container holds the PHP files at the same path.
+	root * /var/www/html/public
+	php_fastcgi app:9000
+}
+
+admin.{$SITE_DOMAIN} {
+	import common
+	root * /srv/admin
+	try_files {path} /index.html
+	file_server
+}
+
+{$SITE_DOMAIN}, www.{$SITE_DOMAIN} {
+	import common
+	handle /app/* {
+		root * /srv/downloads
+		uri strip_prefix /app
+		file_server
+	}
+	handle {
+		root * /srv/site
+		file_server
+	}
+}
