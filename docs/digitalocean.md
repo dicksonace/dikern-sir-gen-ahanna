@@ -15,9 +15,11 @@ Data that must survive rebuilds lives in Docker volumes: `mysql` (the database) 
 
 ## 1. Create the droplet
 
-- Ubuntu 24.04, Bangalore (BLR1), Premium AMD **8 GB RAM / 4 vCPU** (sized for ~1,000 users at once), with your SSH key added.
+- Ubuntu 24.04, Bangalore (BLR1), Premium Intel **4 GB RAM / 2 vCPU** ($32/mo). The settings are sized for this; see `backend/docker/www.conf` and the mysql `command` in `docker-compose.yml` to raise them after a resize, with your SSH key added.
 - Turn on **droplet backups**.
 - Install Docker: `curl -fsSL https://get.docker.com | sh`
+- Add 2 GB of swap as a safety margin:
+  `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab`
 - Make a deploy user:
   ```sh
   adduser --disabled-password --gecos "" deploy

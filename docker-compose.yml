@@ -18,8 +18,6 @@ services:
   queue:
     <<: *api
     command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
-    deploy:
-      replicas: 2
 
   scheduler:
     <<: *api
@@ -28,10 +26,10 @@ services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
-    # Memory sized for an 8 GB droplet.
+    # Memory sized for a 4 GB droplet. On 8 GB use 2G and 300.
     command:
-      - --innodb-buffer-pool-size=2G
-      - --max-connections=300
+      - --innodb-buffer-pool-size=1G
+      - --max-connections=150
     environment:
       MYSQL_DATABASE: ${DB_DATABASE}
       MYSQL_USER: ${DB_USERNAME}
