@@ -15,7 +15,7 @@ Data that must survive rebuilds lives in Docker volumes: `mysql` (the database) 
 
 ## 1. Create the droplet
 
-- Ubuntu 24.04, **2 GB RAM or more**, with your SSH key added.
+- Ubuntu 24.04, Bangalore (BLR1), Premium AMD **8 GB RAM / 4 vCPU** (sized for ~1,000 users at once), with your SSH key added.
 - Turn on **droplet backups**.
 - Install Docker: `curl -fsSL https://get.docker.com | sh`
 - Make a deploy user:

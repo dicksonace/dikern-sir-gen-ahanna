@@ -6,6 +6,7 @@ RUN install-php-extensions pdo_mysql bcmath intl zip gd exif pcntl opcache
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
+COPY docker/www.conf /usr/local/etc/php-fpm.d/zz-www.conf
 
 WORKDIR /var/www/html
 
