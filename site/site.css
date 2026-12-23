@@ -297,6 +297,8 @@ footer strong { color: var(--ink); }
 
 footer p { margin: 0; }
 
+footer .credit { flex-basis: 100%; font-size: 0.8rem; opacity: 0.8; }
+
 @media (max-width: 860px) {
   .nav { display: none; }
   .hero, .sides, .tracks, .steps { grid-template-columns: 1fr; }

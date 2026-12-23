@@ -158,6 +158,8 @@ class AccountProfile extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                const DeveloperCredit(),
               ],
             ),
           ),

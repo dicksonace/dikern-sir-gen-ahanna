@@ -138,6 +138,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
           Log out
         </button>
       </div>
+      <p className="mt-3 text-center text-[11px] text-white/55">
+        Developed &amp; maintained by{' '}
+        <a href="https://adikern.com" target="_blank" rel="noopener noreferrer" className="font-semibold text-white/75 underline-offset-2 hover:underline">
+          Adikern
+        </a>
+      </p>
     </>
   )
 

@@ -387,6 +387,8 @@ class _AdminMore extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const DeveloperCredit(),
         ],
       ),
     );

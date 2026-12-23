@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 
 class SoftCard extends StatelessWidget {
@@ -414,4 +415,38 @@ class ShellNav extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ShellNav oldWidget) => false;
+}
+
+
+/// Small "Developed & maintained by Adikern" line. Tapping opens adikern.com.
+class DeveloperCredit extends StatelessWidget {
+  const DeveloperCredit({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75);
+    return Center(
+      child: Semantics(
+        link: true,
+        label: 'Developed and maintained by Adikern. Opens adikern.com',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => launchUrl(Uri.parse('https://adikern.com'), mode: LaunchMode.externalApplication),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: ExcludeSemantics(
+              child: Text.rich(
+                TextSpan(
+                  text: 'Developed & maintained by ',
+                  children: [TextSpan(text: 'Adikern', style: TextStyle(fontWeight: FontWeight.w700, color: color))],
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11.5, color: color),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

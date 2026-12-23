@@ -549,6 +549,8 @@ class _AuthBodyState extends State<_AuthBody> {
                   onPressed: () => context.go(widget.registering ? '/welcome' : '/register'),
                   child: Text(widget.registering ? 'Already have an account? Sign in' : 'New here? Create an account'),
                 ),
+                const SizedBox(height: 12),
+                const DeveloperCredit(),
               ],
             ),
             ),
