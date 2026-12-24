@@ -4,6 +4,7 @@ One droplet runs everything with Docker Compose (`docker-compose.yml` at the rep
 
 | Service     | What it does                                                          |
 |-------------|-----------------------------------------------------------------------|
+| `jitsi-*`   | Live classes: Jitsi video server at meet.sirgenahanna.com (web, prosody, jicofo, jvb). Only API tokens can join; video uses UDP 10000 |
 | `caddy`     | HTTPS for all domains; serves the admin site, landing site and APK    |
 | `app`       | Laravel API (PHP-FPM 8.4)                                             |
 | `queue`     | `php artisan queue:work`                                              |
@@ -27,7 +28,7 @@ Data that must survive rebuilds lives in Docker volumes: `mysql` (the database) 
   mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/
   chown -R deploy:deploy /home/deploy/.ssh
   mkdir -p /opt/sirgenahanna && chown deploy:deploy /opt/sirgenahanna
-  ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
+  ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw allow 10000/udp && ufw --force enable
   ```
 
 ## 2. Production settings
@@ -80,6 +81,7 @@ for the same names):
 | A    | `www`   | droplet IP   | 300 |
 | A    | `api`   | droplet IP   | 300 |
 | A    | `admin` | droplet IP   | 300 |
+| A    | `meet`  | droplet IP   | 300 |
 
 Leave the MX, SPF/DKIM (TXT) and `mail` records alone: email stays on Hostinger, and the
 app still sends through `smtp.hostinger.com`.

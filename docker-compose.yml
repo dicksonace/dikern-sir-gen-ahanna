@@ -11,6 +11,21 @@ x-api: &api
     mysql:
       condition: service_healthy
 
+x-jitsi-env: &jitsi-env
+  TZ: UTC
+  PUBLIC_URL: https://meet.${SITE_DOMAIN:-sirgenahanna.com}
+  ENABLE_AUTH: "1"
+  ENABLE_GUESTS: "0"
+  AUTH_TYPE: jwt
+  JWT_APP_ID: sirgenahanna
+  JWT_APP_SECRET: ${JITSI_APP_SECRET:?set JITSI_APP_SECRET in backend/.env}
+  JWT_ACCEPTED_ISSUERS: sirgenahanna
+  JWT_ACCEPTED_AUDIENCES: sirgenahanna
+  JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD:?set JICOFO_AUTH_PASSWORD in backend/.env}
+  JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD:?set JVB_AUTH_PASSWORD in backend/.env}
+  XMPP_SERVER: xmpp.meet.jitsi
+  JVB_PORT: "10000"
+
 services:
   app:
     <<: *api
@@ -61,9 +76,73 @@ services:
       - caddy_config:/config
     depends_on:
       - app
+      - jitsi-web
+
+  # Live classes: a self-hosted Jitsi server at meet.{SITE_DOMAIN}.
+  # Only people with a token from the API can join (AUTH_TYPE=jwt, no guests).
+  # Secrets (JITSI_APP_SECRET, JICOFO_AUTH_PASSWORD, JVB_AUTH_PASSWORD) live in backend/.env.
+  jitsi-web:
+    image: ghcr.io/jitsi/web:${JITSI_IMAGE_VERSION:-stable-11653}
+    restart: unless-stopped
+    environment:
+      <<: *jitsi-env
+      DISABLE_HTTPS: "1"
+      ENABLE_HTTP_REDIRECT: "0"
+      ENABLE_LETSENCRYPT: "0"
+      ENABLE_WELCOME_PAGE: "0"
+      ENABLE_PREJOIN_PAGE: "0"
+      ENABLE_P2P: "true"
+    volumes:
+      - jitsi_web:/config
+    depends_on:
+      - jitsi-jvb
+
+  jitsi-prosody:
+    image: ghcr.io/jitsi/prosody:${JITSI_IMAGE_VERSION:-stable-11653}
+    restart: unless-stopped
+    environment:
+      <<: *jitsi-env
+      ENABLE_LOBBY: "0"
+    volumes:
+      - jitsi_prosody_config:/config
+      - jitsi_prosody_data:/var/lib/prosody
+    networks:
+      default:
+        aliases:
+          - xmpp.meet.jitsi
+
+  jitsi-jicofo:
+    image: ghcr.io/jitsi/jicofo:${JITSI_IMAGE_VERSION:-stable-11653}
+    restart: unless-stopped
+    environment:
+      <<: *jitsi-env
+      JICOFO_MAX_MEMORY: 384m
+    volumes:
+      - jitsi_jicofo:/config
+    depends_on:
+      - jitsi-prosody
+
+  jitsi-jvb:
+    image: ghcr.io/jitsi/jvb:${JITSI_IMAGE_VERSION:-stable-11653}
+    restart: unless-stopped
+    ports:
+      - "10000:10000/udp"
+    environment:
+      <<: *jitsi-env
+      JVB_ADVERTISE_IPS: ${JITSI_PUBLIC_IP:-}
+      VIDEOBRIDGE_MAX_MEMORY: 768m
+    volumes:
+      - jitsi_jvb:/config
+    depends_on:
+      - jitsi-prosody
 
 volumes:
   mysql:
   storage:
   caddy_data:
   caddy_config:
+  jitsi_web:
+  jitsi_prosody_config:
+  jitsi_prosody_data:
+  jitsi_jicofo:
+  jitsi_jvb:

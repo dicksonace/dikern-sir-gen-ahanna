@@ -19,7 +19,8 @@ android {
         applicationId = "com.adikern.sir_gen_ahanna"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // The in-app video call (Jitsi SDK) needs Android 8.0 or newer.
+        minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

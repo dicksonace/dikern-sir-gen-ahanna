@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    // Live classes. With a secret set, rooms run on our own Jitsi server and
+    // only people holding a token from the API can join.
+    'jitsi' => [
+        'url' => rtrim(env('JITSI_URL', 'https://meet.sirgenahanna.com'), '/'),
+        'app_id' => env('JITSI_APP_ID', 'sirgenahanna'),
+        'secret' => env('JITSI_APP_SECRET'),
+    ],
+
 ];

@@ -412,7 +412,7 @@ class ApiClient extends ChangeNotifier {
   }
 
   Future<List<LessonModel>> lessons({bool force = false}) {
-    return remember('lessons', const Duration(seconds: 45), () async {
+    return remember('lessons', const Duration(seconds: 15), () async {
       final res = await _http.get(_uri('/lessons'), headers: _headers);
       final list = await _handle(res) as List;
       return list.whereType<Map<String, dynamic>>().map(LessonModel.fromJson).toList();

@@ -17,6 +17,12 @@ api.{$SITE_DOMAIN} {
 	php_fastcgi app:9000
 }
 
+meet.{$SITE_DOMAIN} {
+	import common
+	# Jitsi web: serves the room page and proxies XMPP and bridge websockets.
+	reverse_proxy jitsi-web:80
+}
+
 admin.{$SITE_DOMAIN} {
 	import common
 	root * /srv/admin

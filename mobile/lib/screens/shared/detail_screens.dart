@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:jitsi_meet_flutter_sdk/jitsi_meet_flutter_sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/models.dart';
@@ -384,6 +385,16 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
     canShare = lesson?.canScreenShare ?? true;
   }
 
+  final _jitsi = JitsiMeet();
+  bool inCall = false;
+
+  bool get _isTutor {
+    final me = context.read<AuthState>().user;
+    final current = lesson;
+    return me?.id == current?.tutor?.id
+        || (current?.tutor == null && const {'tutor', 'lecturer', 'lawyer', 'counsel'}.contains(me?.role));
+  }
+
   Uri _meetingUri(String url) {
     final uri = Uri.parse(url);
     final fragment = uri.fragment;
@@ -392,6 +403,72 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
     }
     const skipAppPrompt = 'config.deeplinking.disabled=true&config.disableDeepLinking=true';
     return uri.replace(fragment: fragment.isEmpty ? skipAppPrompt : '$fragment&$skipAppPrompt');
+  }
+
+  /// Opens the call inside the app on our video server.
+  Future<void> _joinInApp(Map<String, dynamic> meeting, LessonModel next, bool share) async {
+    final law = context.read<AuthState>().user?.isLaw ?? false;
+    final options = JitsiMeetConferenceOptions(
+      serverURL: meeting['server_url'] as String,
+      room: meeting['room'] as String,
+      token: meeting['token'] as String?,
+      configOverrides: {
+        'subject': next.title.isEmpty ? (law ? 'Consultation' : 'Live class') : next.title,
+        'startWithAudioMuted': false,
+        'startWithVideoMuted': false,
+        'prejoinConfig.enabled': false,
+        'disableInviteFunctions': true,
+        'disableDeepLinking': true,
+      },
+      featureFlags: {
+        FeatureFlags.welcomePageEnabled: false,
+        FeatureFlags.preJoinPageEnabled: false,
+        FeatureFlags.inviteEnabled: false,
+        FeatureFlags.addPeopleEnabled: false,
+        FeatureFlags.calenderEnabled: false,
+        FeatureFlags.recordingEnabled: false,
+        FeatureFlags.liveStreamingEnabled: false,
+        FeatureFlags.lobbyModeEnabled: false,
+        FeatureFlags.securityOptionEnabled: false,
+        FeatureFlags.meetingPasswordEnabled: false,
+        FeatureFlags.kickOutEnabled: false,
+        FeatureFlags.iosRecordingEnabled: false,
+        FeatureFlags.iosScreenSharingEnabled: false,
+        FeatureFlags.androidScreenSharingEnabled: share,
+        FeatureFlags.pipEnabled: true,
+        FeatureFlags.chatEnabled: true,
+      },
+      userInfo: JitsiMeetUserInfo(
+        displayName: meeting['display_name'] as String?,
+        email: meeting['email'] as String?,
+      ),
+    );
+    await _jitsi.join(
+      options,
+      JitsiMeetEventListener(
+        conferenceJoined: (_) {
+          if (mounted) setState(() => inCall = true);
+        },
+        conferenceTerminated: (_, error) {
+          if (mounted) setState(() => inCall = false);
+        },
+        readyToClose: () {
+          if (mounted) setState(() => inCall = false);
+        },
+      ),
+    );
+  }
+
+  /// Older servers send only a link: open it in the browser.
+  Future<void> _joinInBrowser(String url) async {
+    final uri = _meetingUri(url);
+    var opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    if (!opened) {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    if (!opened) {
+      throw Exception('Install a browser to join the live room.');
+    }
   }
 
   Future<void> _join() async {
@@ -403,27 +480,25 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
       final next = payload['lesson'] is Map<String, dynamic>
           ? LessonModel.fromJson(payload['lesson'] as Map<String, dynamic>)
           : current;
+      final share = payload['can_screen_share'] == true || next.canScreenShare;
       final url = (payload['join_url'] as String?) ?? next.joinUrl;
-      if (url == null || url.isEmpty) {
-        throw Exception('The live room could not open.');
-      }
-      final uri = _meetingUri(url);
-      var opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-      if (!opened) {
-        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-      if (!opened) {
-        throw Exception('Install a browser to join the live room.');
-      }
+      final meeting = payload['meeting'];
       if (!mounted) return;
       setState(() {
         lesson = next;
-        joinUrl = uri.toString();
-        canShare = payload['can_screen_share'] == true || next.canScreenShare;
+        joinUrl = url;
+        canShare = share;
       });
+      if (meeting is Map<String, dynamic> && meeting['server_url'] is String && meeting['room'] is String) {
+        await _joinInApp(meeting, next, share);
+      } else if (url != null && url.isNotEmpty) {
+        await _joinInBrowser(url);
+      } else {
+        throw Exception('The live room could not open. Try again in a moment.');
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'.replaceFirst('Exception: ', ''))));
       }
     } finally {
       if (mounted) setState(() => joining = false);
@@ -432,11 +507,14 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
 
   Future<void> _end() async {
     final current = lesson;
-    final isTutor = context.read<AuthState>().user?.id == current?.tutor?.id
-        || (current?.tutor == null && const {'tutor', 'lecturer', 'lawyer', 'counsel'}.contains(context.read<AuthState>().user?.role));
+    final isTutor = _isTutor;
+    final api = context.read<ApiClient>();
+    if (inCall) {
+      await _jitsi.hangUp();
+    }
     if (current != null && isTutor) {
       try {
-        await context.read<ApiClient>().endLesson(current.id);
+        await api.endLesson(current.id);
       } catch (_) {}
     }
     if (mounted) context.pop();
@@ -488,9 +566,11 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      canShare
-                          ? 'Join opens the live room in the browser. Do not install the Jitsi app. Then tap Share in the call to show your board or notes.'
-                          : 'Join opens the live room in the browser. Do not install the Jitsi app. Screen share is off on this package.',
+                      inCall
+                          ? 'You are in the call. Tap End when the class is finished.'
+                          : canShare
+                              ? 'Tap Join to start the call here in the app. In the call, tap the ⋯ menu, then "Start screen sharing" to show your board or notes.'
+                              : 'Tap Join to start the call here in the app. Allow the camera and microphone when asked.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70, height: 1.4),
                     ),
@@ -503,17 +583,21 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _ctl(Icons.videocam, joining ? 'Opening…' : 'Join', onTap: joining ? null : _join),
+                  _ctl(Icons.videocam, joining ? 'Opening…' : (inCall ? 'Rejoin' : 'Join'), onTap: joining ? null : _join),
                   _ctl(
                     Icons.screen_share,
                     'Share',
                     onTap: !canShare || joining
                         ? null
-                        : () {
+                        : () async {
+                            if (inCall) {
+                              await _jitsi.toggleScreenShare(true);
+                              return;
+                            }
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Join the class, then tap Share inside the live room.')),
+                              const SnackBar(content: Text('Joining the class. Then tap ⋯ → "Start screen sharing" in the call.')),
                             );
-                            _join();
+                            await _join();
                           },
                   ),
                   _ctl(Icons.call_end, 'End', danger: true, onTap: _end),

@@ -17,6 +17,7 @@ use App\Models\Track;
 use App\Models\TutorProfile;
 use App\Models\User;
 use App\Support\AccountMailer;
+use App\Support\LiveRoom;
 use App\Support\ReadCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -307,10 +308,21 @@ class PlatformController extends Controller
             'subscription.package:id,includes_screen_share,weekly_hours,name',
         ]));
 
+        $user = $request->user();
+        $token = LiveRoom::token($user, $room, moderator: (int) $lesson->tutor_id === (int) $user->id);
+
         return response()->json([
             'lesson' => $fresh,
-            'join_url' => $fresh->join_url,
+            'join_url' => LiveRoom::url($room, $token),
             'can_screen_share' => $fresh->can_screen_share,
+            // For the in-app call: the app joins this room on this server with this token.
+            'meeting' => [
+                'server_url' => LiveRoom::serverUrl(),
+                'room' => LiveRoom::roomName($room),
+                'token' => $token,
+                'display_name' => $user->name,
+                'email' => $user->email,
+            ],
         ]);
     }
 
@@ -792,7 +804,7 @@ class PlatformController extends Controller
         $share = (bool) ($lesson->subscription?->package?->includes_screen_share ?? true);
         $room = $lesson->meeting_room;
         $lesson->setAttribute('can_screen_share', $share);
-        $lesson->setAttribute('join_url', $this->jitsiJoinUrl(is_string($room) ? $room : null));
+        $lesson->setAttribute('join_url', is_string($room) && $room !== '' ? LiveRoom::url($room) : null);
 
         return $lesson;
     }
@@ -827,17 +839,6 @@ class PlatformController extends Controller
     protected function freshMeetingRoom(?int $lessonId = null): string
     {
         return 'SirGenAhanna'.($lessonId ?: 'n').Str::lower(Str::random(10));
-    }
-
-    protected function jitsiJoinUrl(?string $room): ?string
-    {
-        if (! is_string($room) || $room === '') {
-            return null;
-        }
-
-        // Skip the mobile “open Jitsi app” page so Join goes straight into the browser room.
-        return 'https://meet.jit.si/'.rawurlencode($room)
-            .'#config.deeplinking.disabled=true&config.disableDeepLinking=true';
     }
 
     protected function isAudioUpload(Request $request): bool
