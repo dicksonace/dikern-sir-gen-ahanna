@@ -24,6 +24,19 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The Jitsi SDK adds ~45 MB of native code per chip type. Build one APK per type:
+        // flutter build apk --release --android-project-arg abi=arm64-v8a   (most phones)
+        // flutter build apk --release --android-project-arg abi=armeabi-v7a (older 32-bit phones)
+    }
+
+    (project.findProperty("abi") as String?)?.let { keep ->
+        packaging {
+            jniLibs {
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+                    .filter { it != keep }
+                    .forEach { excludes += "lib/$it/**" }
+            }
+        }
     }
 
     buildTypes {
@@ -43,4 +56,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// The Jitsi SDK ships its own copy of the media3 RTSP classes inside react-native-video,
+// which clashes with the one video_player pulls in. Keep only Jitsi's copy.
+configurations.all {
+    exclude(group = "androidx.media3", module = "media3-exoplayer-rtsp")
 }
