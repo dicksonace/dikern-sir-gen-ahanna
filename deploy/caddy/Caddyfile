@@ -20,7 +20,7 @@ api.{$SITE_DOMAIN} {
 meet.{$SITE_DOMAIN} {
 	import common
 	# Jitsi web: serves the room page and proxies XMPP and bridge websockets.
-	reverse_proxy jitsi-web:80
+	reverse_proxy jitsi-web:8000
 }
 
 admin.{$SITE_DOMAIN} {
