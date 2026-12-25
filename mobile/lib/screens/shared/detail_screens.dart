@@ -529,7 +529,7 @@ class _LiveLessonScreenState extends State<LiveLessonScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
-        title: Text(law ? 'Consultation' : 'Live classroom'),
+        title: Text(law ? 'Consultation' : 'Live classroom', style: const TextStyle(color: Colors.white)),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),

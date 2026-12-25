@@ -187,8 +187,8 @@ class _AuthBodyState extends State<_AuthBody> {
     final address = email.text.trim();
     final nameErr = widget.registering && name.text.trim().isEmpty ? 'Enter your full name.' : null;
     final emailErr = address.isEmpty ? 'Enter your email.' : null;
-    final passErr = password.text.isEmpty ? 'Enter your password.' : null;
-    final confirmErr = widget.registering && password.text != confirm.text ? 'Passwords do not match.' : null;
+    final passErr = password.text.trim().isEmpty ? 'Enter your password.' : null;
+    final confirmErr = widget.registering && password.text.trim() != confirm.text.trim() ? 'Passwords do not match.' : null;
     final subjectErr = widget.registering && isTeacher && selectedSubjects.isEmpty
         ? (side == 'law' ? 'Pick the practice areas you work in.' : 'Pick the subjects you teach.')
         : null;
@@ -212,7 +212,7 @@ class _AuthBodyState extends State<_AuthBody> {
         final data = await auth.register(
           name: name.text,
           email: address,
-          password: password.text,
+          password: password.text.trim(),
           role: role,
           phone: phone.text.trim(),
           subjectIds: isTeacher ? selectedSubjects.toList() : null,
@@ -227,7 +227,7 @@ class _AuthBodyState extends State<_AuthBody> {
           return;
         }
       } else {
-        await auth.login(address, password.text, division: side);
+        await auth.login(address, password.text.trim(), division: side);
       }
       if (!mounted) return;
       await _clearPending();
@@ -266,14 +266,14 @@ class _AuthBodyState extends State<_AuthBody> {
           );
       if (!mounted) return;
       await _clearPending();
-      if (password.text.isEmpty) {
+      if (password.text.trim().isEmpty) {
         setState(() {
           awaitingCode = false;
           notice = 'Email confirmed. Enter your password and sign in.';
         });
         return;
       }
-      await context.read<AuthState>().login(email.text.trim(), password.text, division: side);
+      await context.read<AuthState>().login(email.text.trim(), password.text.trim(), division: side);
       if (!mounted) return;
       context.go(context.read<AuthState>().homeRouteForRole());
     } catch (e) {
@@ -281,7 +281,7 @@ class _AuthBodyState extends State<_AuthBody> {
       final text = '$e';
       if (text.contains('already used')) {
         try {
-          await context.read<AuthState>().login(email.text.trim(), password.text, division: side);
+          await context.read<AuthState>().login(email.text.trim(), password.text.trim(), division: side);
           if (!mounted) return;
           context.go(context.read<AuthState>().homeRouteForRole());
           return;

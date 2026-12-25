@@ -59,9 +59,20 @@ class SirGenAhannaApp extends StatelessWidget {
             themeMode: settings.mode,
             themeAnimationDuration: const Duration(milliseconds: 200),
             routerConfig: router,
+            scrollBehavior: const _NoStretchScrollBehavior(),
           );
         },
       ),
     );
+  }
+}
+
+/// Turns off Android's overscroll stretch/glow so pages stop at their edges.
+class _NoStretchScrollBehavior extends MaterialScrollBehavior {
+  const _NoStretchScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) {
+    return child;
   }
 }
