@@ -44,6 +44,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // The Jitsi SDK (React Native inside) looks up its classes and resources by name.
+            // Code and resource shrinking renames or drops them and the app crashes at launch.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
